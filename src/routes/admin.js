@@ -221,21 +221,39 @@ admin.post('/admin', async (c) => {
       await logAction(c.env, adminId, `${action}_listing`, null, id);
     }
   } else if (action === 'remove') {
-    const result = await rows(
+    // Read the photo path first: the update below clears it.
+    const target = await row(
       db(c.env)
         .from('listings')
-        .update({ status: 'removed', is_flagged: false })
+        .select('id,image_path')
         .eq('id', id)
         .eq('is_flagged', true)
-        .select('id,image_path'),
-      'remove listing',
+        .neq('status', 'removed')
+        .limit(1),
+      'load listing for removal',
     );
-    if (result.length > 0) {
-      // The row stays for the admin audit trail, so its photos are the only
-      // thing left to clean out of the bucket.
-      const photoKeys = await listingPhotoKeys(c, id, result[0].image_path);
-      await deleteListingPhotos(c, photoKeys);
-      await logAction(c.env, adminId, 'remove_listing', null, id);
+
+    if (target) {
+      const result = await rows(
+        db(c.env)
+          .from('listings')
+          .update({ status: 'removed', is_flagged: false, image_path: null })
+          .eq('id', id)
+          .eq('is_flagged', true)
+          .select('id'),
+        'remove listing',
+      );
+
+      if (result.length > 0) {
+        // The row stays for the audit trail, so its photos are the only thing
+        // left to clean out: the objects and the rows that pointed at them.
+        await deleteListingPhotos(c, await listingPhotoKeys(c, id, target.image_path));
+        await rows(
+          db(c.env).from('listing_extra_images').delete().eq('listing_id', id).select('id'),
+          'clear removed listing photos',
+        );
+        await logAction(c.env, adminId, 'remove_listing', null, id);
+      }
     }
   }
 

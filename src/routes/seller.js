@@ -290,6 +290,11 @@ async function handleSave(c, user, listingId) {
   const files = form.getAll('images').filter((file) => !isEmptyFile(file));
   let newKeys = [];
 
+  // An edit must leave the listing with a cover photo.
+  if (mode === 'edit' && keptImages.length + files.length === 0) {
+    errors.image = 'Keep at least one photo on your listing.';
+  }
+
   if (Object.keys(errors).length === 0) {
     const stored = await storeImages(c.env, files, 'listings', slots);
     if (stored.error) errors.image = stored.error;
@@ -340,9 +345,12 @@ async function handleSave(c, user, listingId) {
         );
       }
     } else {
-      // The first photo the seller kept becomes the cover photo.
-      const primary = keptImages.length ? `listings/${keptImages[0]}` : null;
-      const extras = [...keptImages.slice(1).map((name) => `listings/${name}`), ...newKeys];
+      // The first photo the seller kept becomes the cover photo; if every photo
+      // was ticked for removal, the first new upload takes that place.
+      const primary = keptImages.length ? `listings/${keptImages[0]}` : (newKeys[0] ?? null);
+      const extras = keptImages.length
+        ? [...keptImages.slice(1).map((name) => `listings/${name}`), ...newKeys]
+        : newKeys.slice(1);
 
       await rows(
         db(c.env)
