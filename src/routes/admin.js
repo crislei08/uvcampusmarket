@@ -391,7 +391,7 @@ ${notice?.url
             : notice.email
               ? `It could not be emailed to ${e(notice.email)}, so copy it and send it manually.`
               : 'This student has no email on file, so copy it and send it manually.'
-        } It expires in ${Number(notice.minutes ?? 30)} minutes and works once.</p>
+        } It expires in ${Number(notice.minutes ?? 15)} minutes and works once.</p>
         <div class="reset-link-copy-row">
           <input type="text" value="${e(notice.url)}" readonly aria-label="Single-use password reset link for ${e(notice.name ?? 'the student')}" autocomplete="off" spellcheck="false">
           <button type="button" class="copy-reset-link" data-copy="${e(notice.url)}" aria-live="polite">Copy link</button>

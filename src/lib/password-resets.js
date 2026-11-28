@@ -3,7 +3,7 @@
 import { resetCodeEmail, sendMail } from './mail.js';
 import { db, isoNow, row, rows } from './supabase.js';
 
-export const RESET_TTL_MINUTES = 30;
+export const RESET_TTL_MINUTES = 15;
 /** Wrong codes allowed per issued code before it stops working. */
 export const MAX_RESET_ATTEMPTS = 5;
 
@@ -82,7 +82,7 @@ export async function findResetUser(c, { token = '' }) {
 
 /**
  * Checks a typed code against the account's reset row and counts the miss, so a
- * 6-digit code cannot be brute-forced for the whole 30 minutes.
+ * 6-digit code cannot be brute-forced for the whole window.
  * @returns {Promise<{userId?: number, error?: 'invalid'|'locked'|'missing-email'}>}
  */
 export async function checkResetCode(c, { email, code }) {

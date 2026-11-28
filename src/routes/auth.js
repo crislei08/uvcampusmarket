@@ -19,7 +19,13 @@ import {
 import { e, flashHtml, layout } from '../lib/html.js';
 import { storeImage, isEmptyFile } from '../lib/images.js';
 import { isMailConfigured } from '../lib/mail.js';
-import { checkResetCode, emailReset, findResetUser, issueReset } from '../lib/password-resets.js';
+import {
+  RESET_TTL_MINUTES,
+  checkResetCode,
+  emailReset,
+  findResetUser,
+  issueReset,
+} from '../lib/password-resets.js';
 import { db, isoNow, row, rows, uniqueViolation } from '../lib/supabase.js';
 
 const auth = new Hono();
@@ -290,7 +296,7 @@ auth.post('/login', async (c) => {
       if (isMailConfigured(c.env)) {
         flash(
           c,
-          'If that email belongs to a CampusMarket account, a reset code is on its way. It expires in 30 minutes.',
+          `If that email belongs to a CampusMarket account, a reset code is on its way. It expires in ${RESET_TTL_MINUTES} minutes.`,
           'success',
         );
       } else {
