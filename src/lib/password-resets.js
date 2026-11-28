@@ -3,6 +3,8 @@
 import { resetCodeEmail, sendMail } from './mail.js';
 
 export const RESET_TTL_MINUTES = 30;
+/** Wrong codes allowed per issued code before it stops working. */
+export const MAX_RESET_ATTEMPTS = 5;
 
 export async function hashResetSecret(value) {
   const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(value));
@@ -30,11 +32,12 @@ export async function issueReset(c, userId) {
   const code = randomCode();
 
   await c.env.DB.prepare(
-    `INSERT INTO password_resets (user_id, token_hash, code_hash, expires_at)
-     VALUES (?, ?, ?, datetime('now', '+${RESET_TTL_MINUTES} minutes'))
+    `INSERT INTO password_resets (user_id, token_hash, code_hash, attempts, expires_at)
+     VALUES (?, ?, ?, 0, datetime('now', '+${RESET_TTL_MINUTES} minutes'))
      ON CONFLICT (user_id) DO UPDATE SET
        token_hash = excluded.token_hash,
        code_hash = excluded.code_hash,
+       attempts = 0,
        expires_at = excluded.expires_at,
        created_at = CURRENT_TIMESTAMP`,
   )
@@ -50,7 +53,7 @@ export async function issueReset(c, userId) {
 }
 
 /** Resolves a raw link token or typed 6-digit code to the account it belongs to. */
-export async function findResetUser(c, { token = '', code = '' }) {
+export async function findResetUser(c, { token = '' }) {
   const query = `SELECT u.id AS user_id FROM password_resets r
                    JOIN users u ON u.id = r.user_id
                   WHERE r.%COLUMN% = ? AND r.expires_at > CURRENT_TIMESTAMP AND u.is_disabled = 0`;
@@ -61,13 +64,44 @@ export async function findResetUser(c, { token = '', code = '' }) {
       .first();
   }
 
-  if (/^\d{6}$/.test(code)) {
-    return c.env.DB.prepare(query.replace('%COLUMN%', 'code_hash'))
-      .bind(await hashResetSecret(code))
-      .first();
+  return null;
+}
+
+/**
+ * Checks a typed code against the account's reset row and counts the miss, so a
+ * 6-digit code cannot be brute-forced for the whole 30 minutes.
+ * @returns {Promise<{userId?: number, error?: 'invalid'|'locked'|'missing-email'}>}
+ */
+export async function checkResetCode(c, { email, code }) {
+  if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email ?? '')) return { error: 'missing-email' };
+  if (!/^\d{6}$/.test(code ?? '')) return { error: 'invalid' };
+
+  const account = await c.env.DB.prepare(
+    'SELECT id FROM users WHERE LOWER(email) = ? AND is_disabled = 0',
+  )
+    .bind(email)
+    .first();
+  if (!account) return { error: 'invalid' };
+
+  const row = await c.env.DB.prepare(
+    `SELECT user_id, code_hash, attempts FROM password_resets
+      WHERE user_id = ? AND expires_at > CURRENT_TIMESTAMP`,
+  )
+    .bind(Number(account.id))
+    .first();
+  if (!row) return { error: 'invalid' };
+
+  if (Number(row.attempts) >= MAX_RESET_ATTEMPTS) return { error: 'locked' };
+  if (row.code_hash && row.code_hash === (await hashResetSecret(code))) {
+    return { userId: Number(row.user_id) };
   }
 
-  return null;
+  const attempts = Number(row.attempts) + 1;
+  await c.env.DB.prepare('UPDATE password_resets SET attempts = ? WHERE user_id = ?')
+    .bind(attempts, Number(row.user_id))
+    .run();
+
+  return { error: attempts >= MAX_RESET_ATTEMPTS ? 'locked' : 'invalid' };
 }
 
 /** Emails the link and code. Returns {sent} so callers can tell the admin. */

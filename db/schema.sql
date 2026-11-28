@@ -86,6 +86,7 @@ CREATE TABLE IF NOT EXISTS password_resets (
   user_id INTEGER NOT NULL PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL,
   code_hash TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

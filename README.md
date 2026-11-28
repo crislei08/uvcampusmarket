@@ -123,9 +123,15 @@ link. The same message is sent automatically when an admin clicks
 the panel so they can be copied and sent by hand if mail fails.
 
 `src/lib/mail.js` posts to `https://api.resend.com/emails`; `src/lib/password-resets.js`
-ows the token/code issuing shared by both flows. Codes and links expire after 30
+owns the token/code issuing shared by both flows. Codes and links expire after 30
 minutes, are stored only as SHA-256 hashes in `password_resets`, and are cleared
 when the password changes or a new one is requested.
+
+A typed code is checked against the account it was issued to, so the reset form
+asks for the email as well. Five wrong codes retire that code
+(`password_resets.attempts`) and requesting a new one re-arms it, so an account
+gets five tries per issued code and at most one code per minute. Link tokens are
+64 hex characters and need no counter.
 
 Setup:
 
@@ -140,8 +146,10 @@ For local testing add the same two names to `.dev.vars` (git-ignored);
 `MAIL_API_BASE` may point at a stub endpoint if you do not want to send real mail.
 
 Existing accounts get an `email` from their old `contact` value the first time
-the new schema is applied; a student without an email on file is shown as such in
-Admin → Students and needs an admin-issued link.
+the new schema is applied. Admin → Students shows each student's address in an
+editable field with **Save email**, so an account with no address - or a wrong
+one - can be fixed on the spot; duplicates are refused. Until an address is set,
+that student can only be helped with an admin-issued link.
 
 ## Notes and differences
 

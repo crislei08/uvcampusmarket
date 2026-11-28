@@ -19,14 +19,31 @@ import {
 import { e, flashHtml, layout } from '../lib/html.js';
 import { storeImage, isEmptyFile } from '../lib/images.js';
 import { isMailConfigured } from '../lib/mail.js';
-import { emailReset, findResetUser, issueReset } from '../lib/password-resets.js';
+import { checkResetCode, emailReset, findResetUser, issueReset } from '../lib/password-resets.js';
 
 const auth = new Hono();
 
 const RESET_INVALID =
   'This reset link is invalid or expired. Request a new link, or contact an administrator if your account is disabled.';
+const RESET_LOCKED =
+  'Too many incorrect codes for this account, so this code no longer works. Request a new code to continue.';
+const RESET_NEEDS_EMAIL =
+  'Enter the email address on your account together with the code from your email.';
+const RESET_CODE_WRONG =
+  'That code is not correct. Check the 6 digits in your email, or request a new code.';
 
-function loginPage({ mode, error, studentNo, email, resetToken, resetTokenValid, resetCode, csrf, flashMessage }) {
+function loginPage({
+  mode,
+  error,
+  studentNo,
+  email,
+  resetToken,
+  resetTokenValid,
+  resetCode,
+  resetEmail,
+  csrf,
+  flashMessage,
+}) {
   const titles = {
     login: 'Sign in',
     forgot: 'Password recovery',
@@ -98,7 +115,9 @@ function loginPage({ mode, error, studentNo, email, resetToken, resetTokenValid,
       : `        <form class="form-stack" method="post" action="/login?mode=reset">
             ${csrf}
             <input type="hidden" name="mode" value="reset" />
+            <label>UV email address<input name="email" type="email" autocomplete="email" placeholder="you@uv.edu.ph" value="${e(resetEmail)}" required /></label>
             <label>Reset code from your email<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456" value="${e(resetCode)}" required /></label>
+            <p class="form-hint">Five wrong codes disable this code - request a new one if that happens.</p>
             ${passwordFields}
             <p class="form-error" role="alert">${e(error)}</p>
             <button class="button button-primary" type="submit">Update password</button>
@@ -165,6 +184,7 @@ auth.get('/login', async (c) => {
       resetToken: token,
       resetTokenValid,
       resetCode: code,
+      resetEmail: '',
       csrf: await csrfField(c),
       flashMessage: takeFlash(c),
     }),
@@ -272,12 +292,30 @@ auth.post('/login', async (c) => {
   } else {
     const token = typeof body.token === 'string' ? body.token.trim() : '';
     const code = typeof body.code === 'string' ? body.code.trim() : '';
+    const resetEmail = String(body.email ?? '').trim().toLowerCase();
     const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
     const confirmPassword = typeof body.confirmPassword === 'string' ? body.confirmPassword : '';
-    const resetRow = await findResetUser(c, { token, code });
+
+    // The link token is 64 hex characters and needs no attempt counter; a typed
+    // 6-digit code is checked per account and disabled after five misses.
+    let resetRow = token ? await findResetUser(c, { token }) : null;
+    let codeProblem = '';
+
+    if (!resetRow && token === '') {
+      const checked = await checkResetCode(c, { email: resetEmail, code });
+      if (checked.userId) resetRow = { user_id: checked.userId };
+      else codeProblem = checked.error ?? 'invalid';
+    }
 
     if (!resetRow) {
-      error = RESET_INVALID;
+      error =
+        codeProblem === 'locked'
+          ? RESET_LOCKED
+          : codeProblem === 'missing-email'
+            ? RESET_NEEDS_EMAIL
+            : codeProblem === 'invalid' && token === ''
+              ? RESET_CODE_WRONG
+              : RESET_INVALID;
     } else if (newPassword.length < 8) {
       error = 'Choose a password with at least 8 characters.';
     } else if (new TextEncoder().encode(newPassword).length > 72) {
@@ -317,6 +355,7 @@ auth.post('/login', async (c) => {
         resetToken: token,
         resetTokenValid: Boolean(token) && (await resetTokenIsValid(c, token)),
         resetCode: code,
+        resetEmail,
         csrf: await csrfField(c),
         flashMessage: null,
       }),
@@ -332,6 +371,7 @@ auth.post('/login', async (c) => {
       resetToken: '',
       resetTokenValid: false,
       resetCode: '',
+      resetEmail: '',
       csrf: await csrfField(c),
       flashMessage: null,
     }),

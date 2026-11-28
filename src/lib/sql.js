@@ -81,8 +81,12 @@ async function upgradeSchema(env) {
       .run();
   }
 
-  if (!(await columns(db, 'password_resets')).has('code_hash')) {
+  const resetColumns = await columns(db, 'password_resets');
+  if (!resetColumns.has('code_hash')) {
     await db.prepare('ALTER TABLE password_resets ADD COLUMN code_hash TEXT').run();
+  }
+  if (!resetColumns.has('attempts')) {
+    await db.prepare('ALTER TABLE password_resets ADD COLUMN attempts INTEGER NOT NULL DEFAULT 0').run();
   }
 
   // Created here rather than in schema.sql: those statements reference columns

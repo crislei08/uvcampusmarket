@@ -140,6 +140,32 @@ admin.post('/admin', async (c) => {
         mailed.sent ? 'success' : 'error',
       );
     }
+  } else if (action === 'set_student_email') {
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const student = await c.env.DB.prepare(
+      "SELECT id, full_name FROM users WHERE id = ? AND role = 'student'",
+    )
+      .bind(id)
+      .first();
+
+    if (!student) {
+      flash(c, 'That student account could not be found.');
+    } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 150) {
+      flash(c, 'Enter a valid email address, for example student@uv.edu.ph.');
+    } else {
+      const clash = await c.env.DB.prepare(
+        'SELECT id FROM users WHERE LOWER(email) = ? AND id <> ?',
+      )
+        .bind(email, id)
+        .first();
+
+      if (clash) {
+        flash(c, 'That email address is already used by another account.');
+      } else {
+        await c.env.DB.prepare('UPDATE users SET email = ? WHERE id = ?').bind(email, id).run();
+        flash(c, `Password recovery email for ${student.full_name} saved as ${email}.`, 'success');
+      }
+    }
   } else if (action === 'flag' || action === 'unflag') {
     const result = await c.env.DB.prepare(
       "UPDATE listings SET is_flagged = ? WHERE id = ? AND status <> 'removed'",
@@ -321,6 +347,16 @@ ${Number(student.is_disabled) === 0
   : '          <p class="reset-disabled-note">Enable the account before creating a reset link.</p>\n'}${Number(student.is_disabled) === 1
   ? '          <button type="submit" class="enable-button" name="action" value="enable">Enable account</button>'
   : '          <button type="submit" class="disable-button" name="action" value="disable" onclick="return confirm(\'Disable this student account?\')">Disable account</button>'}
+        </form>
+        <form class="account-email" method="post" action="/admin">
+          ${csrf}
+          <input type="hidden" name="id" value="${Number(student.id)}">
+          <input type="hidden" name="view" value="students">
+          <input type="hidden" name="status" value="${e(statusFilter)}">
+          <label>Password recovery email
+            <input type="email" name="email" value="${e(student.email ?? '')}" placeholder="student@uv.edu.ph" autocomplete="off" spellcheck="false" />
+          </label>
+          <button type="submit" class="save-email-button" name="action" value="set_student_email">Save email</button>
         </form>
       </article>`,
       )
