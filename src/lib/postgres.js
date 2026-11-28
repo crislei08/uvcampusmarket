@@ -26,13 +26,25 @@ function databaseUrl() {
   }
 }
 
-/** True when this process has a Postgres connection string. */
+/**
+ * True inside the Workers runtime. `wrangler dev` is workerd too, and a `pg`
+ * socket opened there never answers - the request hangs until the runtime kills
+ * it. Both the hosted Worker and local development therefore use D1, which is
+ * what production serves; Postgres stays available to Node scripts.
+ */
+function runningInWorkers() {
+  if (typeof WebSocketPair === 'object') return true;
+  return typeof navigator !== 'undefined' && navigator.userAgent === 'Cloudflare-Workers';
+}
+
+/** True when this process has a Postgres connection string outside a Worker. */
 export function hasPostgres() {
-  return databaseUrl() !== '';
+  return !runningInWorkers() && databaseUrl() !== '';
 }
 
 async function getPool() {
   if (!hasPostgres()) return null;
+
 
   if (!globalThis[POOL_KEY]) {
     try {

@@ -231,7 +231,8 @@ browse.get('/listing/:id', async (c) => {
     myReview = await findListingReview(c.env, id, Number(user.id));
   }
 
-  const isSold = item.status !== 'available';  const canReview =
+  const isSold = item.status !== 'available';
+  const canReview =
     Number(item.seller_id) !== Number(user.id) && item.status !== 'removed' && Number(item.seller_disabled) === 0;
   const csrf = await csrfField(c);
   const sellerImage = profileImageUrl(item.seller_profile_image, item.seller_id);

@@ -57,6 +57,23 @@ is empty. MySQL types were mapped as follows:
 `db/schema.sql` and `db/seed.sql` are the source of truth. `npm run build` embeds
 them into `src/lib/sql.generated.js` (do not edit that file).
 
+### Optional Prisma Postgres for listing feedback
+
+`src/lib/listing-reviews.js` runs the same parameterised statements against
+Prisma Postgres when `DATABASE_URL` is set, and against D1 otherwise
+(`src/lib/postgres.js`). The Worker - hosted **and** `wrangler dev`, which is also
+workerd - always takes the D1 path, because a `pg` socket opened there never
+answers and the runtime cancels the request. Postgres is used by Node tooling
+only:
+
+```bash
+# .env (git-ignored): DATABASE_URL=postgres://…
+npm run db:migrate      # applies db/migrations/*.sql, records each file
+```
+
+Because preview and production serve from D1, keep `db/schema.sql` in step with
+any migration you add, or the live pages will not have the table.
+
 ## Seeded accounts
 
 Every sample account uses the demo password **`campusmarket`**:
@@ -78,6 +95,9 @@ npx wrangler dev        # http://localhost:8787, local D1 + R2
 
 Local state lives in `.wrangler/`; delete `.wrangler/state` to start from an
 empty database and re-run the automatic schema + seed import.
+
+A `.env` file with `DATABASE_URL` is ignored by `wrangler dev` (see the Postgres
+section above), so local pages always read the local D1 database.
 
 ## Deployment
 
