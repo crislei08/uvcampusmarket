@@ -16,6 +16,7 @@ import {
 import { serveImage } from '../lib/images.js';
 import { isMailConfigured } from '../lib/mail.js';
 import { emailReset, issueReset } from '../lib/password-resets.js';
+import { count, db, row, rows } from '../lib/supabase.js';
 
 const admin = new Hono();
 const RESET_NOTICE_COOKIE = 'cm_admin_reset';
@@ -27,12 +28,16 @@ const STUDENT_FILTERS = {
   disabled: 'Disabled',
 };
 
-function logAction(db, adminId, action, userId = null, listingId = null) {
-  return db
-    .prepare(
-      'INSERT INTO admin_actions (admin_id, action, target_user_id, target_listing_id) VALUES (?, ?, ?, ?)',
-    )
-    .bind(adminId, action, userId, listingId);
+async function logAction(env, adminId, action, userId = null, listingId = null) {
+  await rows(
+    db(env).from('admin_actions').insert({
+      admin_id: adminId,
+      action,
+      target_user_id: userId,
+      target_listing_id: listingId,
+    }).select('id'),
+    'log admin action',
+  );
 }
 
 function viewUrl(view, statusFilter) {
@@ -47,8 +52,11 @@ admin.get('/admin/id-image/:id', async (c) => {
   const id = Number.parseInt(c.req.param('id'), 10);
   if (!Number.isInteger(id) || id < 1) return c.text('No image.', 404);
 
-  const row = await c.env.DB.prepare('SELECT student_id_path FROM users WHERE id = ?').bind(id).first();
-  const filename = String(row?.student_id_path ?? '').split('/').pop();
+  const owner = await row(
+    db(c.env).from('users').select('student_id_path').eq('id', id).limit(1),
+    'load student ID path',
+  );
+  const filename = String(owner?.student_id_path ?? '').split('/').pop();
   if (!/^[a-f0-9]{32}\.(?:jpg|png|webp)$/.test(filename)) return c.text('No image.', 404);
 
   return serveImage(c, `ids/${filename}`, { cacheControl: 'private, max-age=300' });
@@ -75,36 +83,51 @@ admin.post('/admin', async (c) => {
 
   if (action === 'approve' || action === 'reject') {
     const status = action === 'approve' ? 'approved' : 'rejected';
-    const result = await c.env.DB.prepare(
-      "UPDATE users SET status = ? WHERE id = ? AND role = 'student' AND status = 'pending'",
-    )
-      .bind(status, id)
-      .run();
-    if (Number(result.meta?.changes ?? 0) > 0) {
-      await logAction(c.env.DB, adminId, `${action}_user`, id).run();
+    const result = await rows(
+      db(c.env)
+        .from('users')
+        .update({ status })
+        .eq('id', id)
+        .eq('role', 'student')
+        .eq('status', 'pending')
+        .select('id'),
+      'review student',
+    );
+    if (result.length > 0) {
+      await logAction(c.env, adminId, `${action}_user`, id);
     }
   } else if (action === 'disable' || action === 'enable') {
-    const flag = action === 'disable' ? 1 : 0;
-    const result = await c.env.DB.prepare(
-      "UPDATE users SET is_disabled = ? WHERE id = ? AND role = 'student' AND is_disabled = ?",
-    )
-      .bind(flag, id, flag === 1 ? 0 : 1)
-      .run();
-    if (Number(result.meta?.changes ?? 0) > 0) {
-      await logAction(c.env.DB, adminId, `${action}_user`, id).run();
+    const flag = action === 'disable';
+    const result = await rows(
+      db(c.env)
+        .from('users')
+        .update({ is_disabled: flag })
+        .eq('id', id)
+        .eq('role', 'student')
+        .eq('is_disabled', !flag)
+        .select('id'),
+      'change account status',
+    );
+    if (result.length > 0) {
+      await logAction(c.env, adminId, `${action}_user`, id);
     }
   } else if (action === 'issue_password_reset') {
-    const student = await c.env.DB.prepare(
-      "SELECT id, full_name, student_no, email FROM users WHERE id = ? AND role = 'student' AND is_disabled = 0",
-    )
-      .bind(id)
-      .first();
+    const student = await row(
+      db(c.env)
+        .from('users')
+        .select('id,full_name,student_no,email')
+        .eq('id', id)
+        .eq('role', 'student')
+        .eq('is_disabled', false)
+        .limit(1),
+      'load student for reset',
+    );
 
     if (!student) {
       flash(c, 'This student account cannot receive a reset link. Check that it is enabled.');
     } else {
       const reset = await issueReset(c, Number(student.id));
-      await logAction(c.env.DB, adminId, 'reset_password', Number(student.id)).run();
+      await logAction(c.env, adminId, 'reset_password', Number(student.id));
 
       const mailed =
         student.email && isMailConfigured(c.env)
@@ -142,47 +165,61 @@ admin.post('/admin', async (c) => {
     }
   } else if (action === 'set_student_email') {
     const email = String(body.email ?? '').trim().toLowerCase();
-    const student = await c.env.DB.prepare(
-      "SELECT id, full_name FROM users WHERE id = ? AND role = 'student'",
-    )
-      .bind(id)
-      .first();
+    const student = await row(
+      db(c.env)
+        .from('users')
+        .select('id,full_name')
+        .eq('id', id)
+        .eq('role', 'student')
+        .limit(1),
+      'load student for email',
+    );
 
     if (!student) {
       flash(c, 'That student account could not be found.');
     } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 150) {
       flash(c, 'Enter a valid email address, for example student@uv.edu.ph.');
     } else {
-      const clash = await c.env.DB.prepare(
-        'SELECT id FROM users WHERE LOWER(email) = ? AND id <> ?',
-      )
-        .bind(email, id)
-        .first();
+      const clash = await row(
+        db(c.env).from('users').select('id').eq('email', email).neq('id', id).limit(1),
+        'check recovery email',
+      );
 
       if (clash) {
         flash(c, 'That email address is already used by another account.');
       } else {
-        await c.env.DB.prepare('UPDATE users SET email = ? WHERE id = ?').bind(email, id).run();
+        await rows(
+          db(c.env).from('users').update({ email }).eq('id', id).select('id'),
+          'save student email',
+        );
         flash(c, `Password recovery email for ${student.full_name} saved as ${email}.`, 'success');
       }
     }
   } else if (action === 'flag' || action === 'unflag') {
-    const result = await c.env.DB.prepare(
-      "UPDATE listings SET is_flagged = ? WHERE id = ? AND status <> 'removed'",
-    )
-      .bind(action === 'flag' ? 1 : 0, id)
-      .run();
-    if (Number(result.meta?.changes ?? 0) > 0) {
-      await logAction(c.env.DB, adminId, `${action}_listing`, null, id).run();
+    const result = await rows(
+      db(c.env)
+        .from('listings')
+        .update({ is_flagged: action === 'flag' })
+        .eq('id', id)
+        .neq('status', 'removed')
+        .select('id'),
+      'flag listing',
+    );
+    if (result.length > 0) {
+      await logAction(c.env, adminId, `${action}_listing`, null, id);
     }
   } else if (action === 'remove') {
-    const result = await c.env.DB.prepare(
-      "UPDATE listings SET status = 'removed', is_flagged = 0 WHERE id = ? AND is_flagged = 1",
-    )
-      .bind(id)
-      .run();
-    if (Number(result.meta?.changes ?? 0) > 0) {
-      await logAction(c.env.DB, adminId, 'remove_listing', null, id).run();
+    const result = await rows(
+      db(c.env)
+        .from('listings')
+        .update({ status: 'removed', is_flagged: false })
+        .eq('id', id)
+        .eq('is_flagged', true)
+        .select('id'),
+      'remove listing',
+    );
+    if (result.length > 0) {
+      await logAction(c.env, adminId, 'remove_listing', null, id);
     }
   }
 
@@ -202,9 +239,15 @@ admin.get('/admin', async (c) => {
   const requestedStatus = c.req.query('status') ?? 'all';
   const statusFilter = STUDENT_FILTERS[requestedStatus] ? requestedStatus : 'all';
 
-  const { results: pending } = await c.env.DB.prepare(
-    "SELECT id, full_name, student_no, program, student_id_path, created_at FROM users WHERE status = 'pending' AND role = 'student' ORDER BY created_at ASC",
-  ).all();
+  const pending = await rows(
+    db(c.env)
+      .from('users')
+      .select('id,full_name,student_no,program,student_id_path,created_at')
+      .eq('status', 'pending')
+      .eq('role', 'student')
+      .order('created_at', { ascending: true }),
+    'load verification queue',
+  );
   const pendingCount = pending.length;
   const csrf = await csrfField(c);
 
@@ -212,26 +255,53 @@ admin.get('/admin', async (c) => {
   let students = [];
 
   if (view === 'dashboard') {
-    const activeListings = await c.env.DB.prepare(
-      `SELECT COUNT(*) AS total FROM listings l JOIN users u ON u.id = l.seller_id
-        WHERE l.status = 'available' AND u.is_disabled = 0`,
-    ).first();
-    const verified = await c.env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM users WHERE status = 'approved' AND role = 'student'",
-    ).first();
-    const { results: recent } = await c.env.DB.prepare(
-      `SELECT l.id, l.title, l.price, l.status, l.is_flagged, l.image_path, u.full_name
-         FROM listings l JOIN users u ON u.id = l.seller_id
-        WHERE l.status <> 'removed' ORDER BY l.created_at DESC LIMIT 20`,
-    ).all();
+    const activeListings = await count(
+      db(c.env)
+        .from('listings')
+        .select('id,users!inner(is_disabled)', { count: 'exact', head: true })
+        .eq('status', 'available')
+        .eq('users.is_disabled', false),
+      'count active listings',
+    );
+    const verified = await count(
+      db(c.env)
+        .from('users')
+        .select('id', { count: 'exact', head: true })
+        .eq('status', 'approved')
+        .eq('role', 'student'),
+      'count approved students',
+    );
+
+    const recentRows = await rows(
+      db(c.env)
+        .from('listings')
+        .select('id,title,price,status,is_flagged,image_path,created_at,seller_id')
+        .neq('status', 'removed')
+        .order('created_at', { ascending: false })
+        .limit(20),
+      'load recent listings',
+    );
+    const sellerNames = new Map();
+    const sellerIds = [...new Set(recentRows.map((listing) => Number(listing.seller_id)))];
+    if (sellerIds.length) {
+      const sellerRows = await rows(
+        db(c.env).from('users').select('id,full_name').in('id', sellerIds),
+        'load listing sellers',
+      );
+      for (const seller of sellerRows) sellerNames.set(Number(seller.id), seller.full_name);
+    }
+    const recent = recentRows.map((listing) => ({
+      ...listing,
+      full_name: sellerNames.get(Number(listing.seller_id)) ?? '',
+    }));
 
     panel = `    <section class="admin-panel dashboard-panel" aria-label="Admin dashboard">
       <div class="stats-grid">
         <a class="stat-card" href="/admin?view=dashboard#recent-listings">
-          <strong>${Number(activeListings?.total ?? 0)}</strong><span>Active listings</span>
+          <strong>${activeListings}</strong><span>Active listings</span>
         </a>
         <a class="stat-card" href="/admin?view=students&amp;status=approved">
-          <strong>${Number(verified?.total ?? 0)}</strong><span>Approved students</span>
+          <strong>${verified}</strong><span>Approved students</span>
         </a>
         <a class="stat-card" href="/admin?view=queue">
           <strong>${pendingCount}</strong><span>Pending reviews</span>
@@ -266,17 +336,21 @@ ${row.is_flagged
       </div>
     </section>`;
   } else if (view === 'students') {
-    const baseQuery =
-      "SELECT id, full_name, student_no, program, email, status, is_disabled, created_at FROM users WHERE role = 'student'";
-    const result =
-      statusFilter === 'disabled'
-        ? await c.env.DB.prepare(`${baseQuery} AND is_disabled = 1 ORDER BY created_at DESC`).all()
-        : statusFilter === 'all'
-          ? await c.env.DB.prepare(`${baseQuery} ORDER BY created_at DESC`).all()
-          : await c.env.DB.prepare(`${baseQuery} AND status = ? ORDER BY created_at DESC`)
-              .bind(statusFilter)
-              .all();
-    students = result.results;
+    let studentQuery = db(c.env)
+      .from('users')
+      .select('id,full_name,student_no,program,email,status,is_disabled,created_at')
+      .eq('role', 'student');
+
+    if (statusFilter === 'disabled') {
+      studentQuery = studentQuery.eq('is_disabled', true);
+    } else if (statusFilter !== 'all') {
+      studentQuery = studentQuery.eq('status', statusFilter);
+    }
+
+    students = await rows(
+      studentQuery.order('created_at', { ascending: false }),
+      'load student accounts',
+    );
 
     let notice = null;
     const rawNotice = getCookie(c, RESET_NOTICE_COOKIE);
@@ -335,16 +409,16 @@ ${notice.code
           </a>
           <div class="account-labels">
             <span class="account-status status-${e(student.status)}">${e(student.status.charAt(0).toUpperCase() + student.status.slice(1))}</span>
-${Number(student.is_disabled) === 1 ? '            <span class="disabled-label">Disabled</span>\n' : ''}          </div>
+${student.is_disabled ? '            <span class="disabled-label">Disabled</span>\n' : ''}          </div>
         </header>
         <form class="account-actions" method="post" action="/admin">
           ${csrf}
           <input type="hidden" name="id" value="${Number(student.id)}">
           <input type="hidden" name="view" value="students">
           <input type="hidden" name="status" value="${e(statusFilter)}">
-${Number(student.is_disabled) === 0
+${!student.is_disabled
   ? `          <button type="submit" class="reset-password-button" name="action" value="issue_password_reset" onclick="return confirm('Verify this student identity before creating a reset link. Any previous reset link will stop working.')">Create reset link</button>\n`
-  : '          <p class="reset-disabled-note">Enable the account before creating a reset link.</p>\n'}${Number(student.is_disabled) === 1
+  : '          <p class="reset-disabled-note">Enable the account before creating a reset link.</p>\n'}${student.is_disabled
   ? '          <button type="submit" class="enable-button" name="action" value="enable">Enable account</button>'
   : '          <button type="submit" class="disable-button" name="action" value="disable" onclick="return confirm(\'Disable this student account?\')">Disable account</button>'}
         </form>

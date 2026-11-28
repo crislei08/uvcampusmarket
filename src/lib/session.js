@@ -1,6 +1,7 @@
 // Signed cookie sessions, CSRF tokens, flash messages and password hashing.
 // Replaces PHP's session_start(), $_SESSION and password_hash()/password_verify().
 import { getCookie, setCookie, deleteCookie } from 'hono/cookie';
+import { db, row } from './supabase.js';
 
 const SESSION_COOKIE = 'cm_session';
 const FLASH_COOKIE = 'cm_flash';
@@ -205,7 +206,7 @@ export async function verifyPassword(password, stored) {
 /* ---------- Current user ---------- */
 
 const USER_COLUMNS =
-  'id, full_name, student_no, program, contact, bio, profile_image_path, status, role, is_disabled, created_at';
+  'id,full_name,student_no,program,contact,bio,profile_image_path,status,role,is_disabled,created_at';
 
 export async function currentUser(c) {
   if (c.get('userLoaded')) return c.get('currentUser') ?? null;
@@ -215,12 +216,12 @@ export async function currentUser(c) {
   let user = null;
 
   if (session?.uid) {
-    user =
-      (await c.env.DB.prepare(`SELECT ${USER_COLUMNS} FROM users WHERE id = ?`)
-        .bind(session.uid)
-        .first()) ?? null;
+    user = await row(
+      db(c.env).from('users').select(USER_COLUMNS).eq('id', Number(session.uid)).limit(1),
+      'load current user',
+    );
 
-    if (user && Number(user.is_disabled) === 1) {
+    if (user && user.is_disabled) {
       await destroySession(c);
       flash(c, ACCOUNT_DISABLED_MESSAGE);
       user = null;

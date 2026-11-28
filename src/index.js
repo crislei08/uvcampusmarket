@@ -4,7 +4,6 @@
 //   post.php  -> /post        mylisting.php -> /my-listings
 //   profile.php -> /profile   admin.php -> /admin      pending.php -> /pending
 import { Hono } from 'hono';
-import { ensureDb } from './lib/sql.js';
 import { currentUser, landingPage } from './lib/session.js';
 import { serveImage } from './lib/images.js';
 import { e, layout } from './lib/html.js';
@@ -20,11 +19,6 @@ app.use('*', async (c, next) => {
   await next();
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
-});
-
-app.use('*', async (c, next) => {
-  await ensureDb(c.env);
-  await next();
 });
 
 app.get('/', async (c) => {

@@ -7,6 +7,7 @@ import {
   listListingReviews,
   saveListingReview,
 } from '../lib/listing-reviews.js';
+import { db, row, rows as selectRows } from '../lib/supabase.js';
 import {
   CATEGORIES,
   bottomNav,
@@ -75,12 +76,17 @@ browse.get('/home', async (c) => {
   const guard = await memberGuard(c, user);
   if (guard) return guard;
 
-  const { results: rows } = await c.env.DB.prepare(
-    `SELECT l.id, l.title, l.category, l.price, l.image_path, l.created_at
-       FROM listings l JOIN users u ON u.id = l.seller_id
-      WHERE l.status = 'available' AND u.status = 'approved' AND u.is_disabled = 0
-      ORDER BY l.created_at DESC LIMIT 100`,
-  ).all();
+  const rows = await selectRows(
+    db(c.env)
+      .from('listings')
+      .select('id,title,category,price,image_path,created_at,users!inner(status,is_disabled)')
+      .eq('status', 'available')
+      .eq('users.status', 'approved')
+      .eq('users.is_disabled', false)
+      .order('created_at', { ascending: false })
+      .limit(100),
+    'load browse feed',
+  );
 
   const profileImage = profileImageUrl(user.profile_image_path, user.id);
 
@@ -151,14 +157,32 @@ ${bottomNav('/home')}
 });
 
 async function loadListing(c, id, user) {
-  return c.env.DB.prepare(
-    `SELECT l.*, u.full_name AS seller_name, u.program AS seller_program,
-            u.profile_image_path AS seller_profile_image, u.is_disabled AS seller_disabled
-       FROM listings l JOIN users u ON u.id = l.seller_id
-      WHERE l.id = ? AND u.status = 'approved' AND (u.is_disabled = 0 OR ? = 1)`,
-  )
-    .bind(id, user.role === 'admin' ? 1 : 0)
-    .first();
+  const item = await row(
+    db(c.env).from('listings').select('*').eq('id', id).limit(1),
+    'load listing',
+  );
+  if (!item) return null;
+
+  const seller = await row(
+    db(c.env)
+      .from('users')
+      .select('id,full_name,program,profile_image_path,status,is_disabled')
+      .eq('id', item.seller_id)
+      .limit(1),
+    'load listing seller',
+  );
+  // The page only shows listings from approved sellers: admins may still open
+  // one whose account was disabled.
+  if (!seller || seller.status !== 'approved') return null;
+  if (seller.is_disabled && user.role !== 'admin') return null;
+
+  return {
+    ...item,
+    seller_name: seller.full_name,
+    seller_program: seller.program,
+    seller_profile_image: seller.profile_image_path,
+    seller_disabled: seller.is_disabled,
+  };
 }
 
 browse.get('/listing/:id', async (c) => {
@@ -178,11 +202,15 @@ browse.get('/listing/:id', async (c) => {
     return c.redirect(backRoute);
   }
 
-  const { results: extraImages } = await c.env.DB.prepare(
-    'SELECT image_path FROM listing_extra_images WHERE listing_id = ? ORDER BY sort_order ASC, id ASC',
-  )
-    .bind(id)
-    .all();
+  const extraImages = await selectRows(
+    db(c.env)
+      .from('listing_extra_images')
+      .select('image_path')
+      .eq('listing_id', id)
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true }),
+    'load listing photos',
+  );
 
   const listingImages = [];
   for (const file of [item.image_path, ...extraImages.map((row) => row.image_path)]) {
@@ -196,20 +224,21 @@ browse.get('/listing/:id', async (c) => {
   const reviewerIds = [...new Set(storedReviews.map((review) => Number(review.reviewer_id)))];
   const reviewers = new Map();
   if (reviewerIds.length) {
-    const { results: reviewerRows } = await c.env.DB.prepare(
-      `SELECT id, full_name, profile_image_path, status, role, is_disabled
-         FROM users WHERE id IN (${reviewerIds.map(() => '?').join(', ')})`,
-    )
-      .bind(...reviewerIds)
-      .all();
-    for (const reviewer of reviewerRows ?? []) reviewers.set(Number(reviewer.id), reviewer);
+    const reviewerRows = await selectRows(
+      db(c.env)
+        .from('users')
+        .select('id,full_name,profile_image_path,status,role,is_disabled')
+        .in('id', reviewerIds),
+      'load review authors',
+    );
+    for (const reviewer of reviewerRows) reviewers.set(Number(reviewer.id), reviewer);
   }
 
   const visibleReviews = storedReviews.filter((review) => {
     const reviewer = reviewers.get(Number(review.reviewer_id));
     return (
       reviewer &&
-      Number(reviewer.is_disabled) === 0 &&
+      !reviewer.is_disabled &&
       (reviewer.status === 'approved' || reviewer.role === 'admin')
     );
   });
@@ -233,7 +262,7 @@ browse.get('/listing/:id', async (c) => {
 
   const isSold = item.status !== 'available';
   const canReview =
-    Number(item.seller_id) !== Number(user.id) && item.status !== 'removed' && Number(item.seller_disabled) === 0;
+    Number(item.seller_id) !== Number(user.id) && item.status !== 'removed' && !item.seller_disabled;
   const csrf = await csrfField(c);
   const sellerImage = profileImageUrl(item.seller_profile_image, item.seller_id);
   const imageCount = listingImages.length;
@@ -415,7 +444,7 @@ browse.post('/listing/:id', async (c) => {
   if (action === 'save_listing_review') {
     if (Number(item.seller_id) === Number(user.id)) {
       flash(c, 'You cannot review your own listing.');
-    } else if (item.status === 'removed' || Number(item.seller_disabled) === 1) {
+    } else if (item.status === 'removed' || item.seller_disabled) {
       flash(c, 'Feedback is unavailable for this listing.');
     } else {
       const rating = reviewRating(body.rating);

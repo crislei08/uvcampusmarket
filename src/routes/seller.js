@@ -16,6 +16,7 @@ import {
   timeAgo,
 } from '../lib/html.js';
 import { deleteImages, isEmptyFile, storeImages } from '../lib/images.js';
+import { count, db, row, rows } from '../lib/supabase.js';
 
 const seller = new Hono();
 
@@ -25,18 +26,23 @@ function priceIsValid(value) {
   return Number.isFinite(amount) && amount >= 0 && amount <= 9_999_999;
 }
 
-async function existingImagesFor(db, listing) {
+async function existingImagesFor(env, listing) {
   const names = [];
   const primary = String(listing.image_path ?? '').split('/').pop();
   if (primary) names.push(primary);
 
-  const { results } = await db
-    .prepare('SELECT image_path FROM listing_extra_images WHERE listing_id = ? ORDER BY sort_order ASC, id ASC')
-    .bind(listing.id)
-    .all();
+  const extras = await rows(
+    db(env)
+      .from('listing_extra_images')
+      .select('image_path')
+      .eq('listing_id', listing.id)
+      .order('sort_order', { ascending: true })
+      .order('id', { ascending: true }),
+    'load listing photos',
+  );
 
-  for (const row of results) {
-    const name = String(row.image_path ?? '').split('/').pop();
+  for (const extra of extras) {
+    const name = String(extra.image_path ?? '').split('/').pop();
     if (name && !names.includes(name)) names.push(name);
   }
   return names;
@@ -169,12 +175,16 @@ seller.get('/post/:id', async (c) => {
   const id = Number.parseInt(c.req.param('id'), 10);
   if (!Number.isInteger(id) || id < 1) return c.text('Listing not found.', 404);
 
-  const listing = await c.env.DB.prepare(
-    `SELECT id, title, category, price, description, contact_method, contact_details, image_path, status
-       FROM listings WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')`,
-  )
-    .bind(id, Number(user.id))
-    .first();
+  const listing = await row(
+    db(c.env)
+      .from('listings')
+      .select('id,title,category,price,description,contact_method,contact_details,image_path,status')
+      .eq('id', id)
+      .eq('seller_id', Number(user.id))
+      .in('status', ['available', 'sold'])
+      .limit(1),
+    'load listing for editing',
+  );
 
   if (!listing) return c.text('Listing not found.', 404);
 
@@ -190,7 +200,7 @@ seller.get('/post/:id', async (c) => {
         contact_details: String(listing.contact_details ?? ''),
       },
       errors: {},
-      existingImages: await existingImagesFor(c.env.DB, listing),
+      existingImages: await existingImagesFor(c.env, listing),
       csrf: await csrfField(c),
       listingId: id,
     }),
@@ -208,15 +218,19 @@ async function handleSave(c, user, listingId) {
   let existingImages = [];
 
   if (listingId !== null) {
-    listing = await c.env.DB.prepare(
-      `SELECT id, image_path FROM listings
-        WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')`,
-    )
-      .bind(listingId, Number(user.id))
-      .first();
+    listing = await row(
+      db(c.env)
+        .from('listings')
+        .select('id,image_path')
+        .eq('id', listingId)
+        .eq('seller_id', Number(user.id))
+        .in('status', ['available', 'sold'])
+        .limit(1),
+      'load listing before saving',
+    );
 
     if (!listing) return c.text('Listing not found.', 404);
-    existingImages = await existingImagesFor(c.env.DB, listing);
+    existingImages = await existingImagesFor(c.env, listing);
   }
 
   const old = {
@@ -239,12 +253,15 @@ async function handleSave(c, user, listingId) {
   }
 
   if (mode === 'create') {
-    const active = await c.env.DB.prepare(
-      "SELECT COUNT(*) AS total FROM listings WHERE seller_id = ? AND status = 'available'",
-    )
-      .bind(Number(user.id))
-      .first();
-    if (Number(active?.total ?? 0) >= 20) errors.title = 'You have reached the limit of 20 active listings.';
+    const active = await count(
+      db(c.env)
+        .from('listings')
+        .select('id', { count: 'exact', head: true })
+        .eq('seller_id', Number(user.id))
+        .eq('status', 'available'),
+      'count active listings',
+    );
+    if (active >= 20) errors.title = 'You have reached the limit of 20 active listings.';
   }
 
   const slots = mode === 'create' ? MAX_LISTING_IMAGES : Math.max(0, MAX_LISTING_IMAGES - existingImages.length);
@@ -275,32 +292,29 @@ async function handleSave(c, user, listingId) {
     if (mode === 'create') {
       const primary = newKeys[0] ?? null;
       const extras = newKeys.slice(1);
-      const statements = [
-        c.env.DB.prepare(
-          `INSERT INTO listings (seller_id, title, category, price, description, contact_method, contact_details, image_path)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).bind(
-          Number(user.id),
-          old.title,
-          old.category,
-          Number(old.price),
-          old.description || null,
-          old.contact_method,
-          old.contact_details,
-          primary,
-        ),
-      ];
 
-      const inserted = await c.env.DB.batch(statements);
-      const id = Number(inserted[0].meta.last_row_id);
+      const inserted = await row(
+        db(c.env).from('listings').insert({
+          seller_id: Number(user.id),
+          title: old.title,
+          category: old.category,
+          price: Number(old.price),
+          description: old.description || null,
+          contact_method: old.contact_method,
+          contact_details: old.contact_details,
+          image_path: primary,
+        }).select('id'),
+        'create listing',
+      );
+      const id = Number(inserted.id);
 
       if (extras.length) {
-        await c.env.DB.batch(
-          extras.map((key, index) =>
-            c.env.DB.prepare(
-              'INSERT INTO listing_extra_images (listing_id, image_path, sort_order) VALUES (?, ?, ?)',
-            ).bind(id, key, index + 2),
-          ),
+        await rows(
+          db(c.env)
+            .from('listing_extra_images')
+            .insert(extras.map((key, index) => ({ listing_id: id, image_path: key, sort_order: index + 2 })))
+            .select('id'),
+          'add listing photos',
         );
       }
     } else {
@@ -313,31 +327,38 @@ async function handleSave(c, user, listingId) {
         nextSortOrder = 2;
       }
 
-      await c.env.DB.prepare(
-        `UPDATE listings
-            SET title = ?, category = ?, price = ?, description = ?, contact_method = ?, contact_details = ?, image_path = ?
-          WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')`,
-      )
-        .bind(
-          old.title,
-          old.category,
-          Number(old.price),
-          old.description || null,
-          old.contact_method,
-          old.contact_details,
-          primary,
-          listingId,
-          Number(user.id),
-        )
-        .run();
+      await rows(
+        db(c.env)
+          .from('listings')
+          .update({
+            title: old.title,
+            category: old.category,
+            price: Number(old.price),
+            description: old.description || null,
+            contact_method: old.contact_method,
+            contact_details: old.contact_details,
+            image_path: primary,
+          })
+          .eq('id', listingId)
+          .eq('seller_id', Number(user.id))
+          .in('status', ['available', 'sold'])
+          .select('id'),
+        'update listing',
+      );
 
       if (extras.length) {
-        await c.env.DB.batch(
-          extras.map((key, index) =>
-            c.env.DB.prepare(
-              'INSERT INTO listing_extra_images (listing_id, image_path, sort_order) VALUES (?, ?, ?)',
-            ).bind(listingId, key, nextSortOrder + index),
-          ),
+        await rows(
+          db(c.env)
+            .from('listing_extra_images')
+            .insert(
+              extras.map((key, index) => ({
+                listing_id: listingId,
+                image_path: key,
+                sort_order: nextSortOrder + index,
+              })),
+            )
+            .select('id'),
+          'add listing photos',
         );
       }
     }
@@ -376,11 +397,15 @@ seller.get('/my-listings', async (c) => {
   const guard = await memberGuard(c, user);
   if (guard) return guard;
 
-  const { results: mine } = await c.env.DB.prepare(
-    "SELECT id, title, price, status, image_path, created_at FROM listings WHERE seller_id = ? AND status <> 'removed' ORDER BY created_at DESC",
-  )
-    .bind(Number(user.id))
-    .all();
+  const mine = await rows(
+    db(c.env)
+      .from('listings')
+      .select('id,title,price,status,image_path,created_at')
+      .eq('seller_id', Number(user.id))
+      .neq('status', 'removed')
+      .order('created_at', { ascending: false }),
+    'load my listings',
+  );
 
   const csrf = await csrfField(c);
   const list = mine.length
@@ -448,24 +473,34 @@ seller.post('/my-listings', async (c) => {
   const action = typeof body.action === 'string' ? body.action : '';
 
   if (action === 'available' || action === 'sold') {
-    const update = await c.env.DB.prepare(
-      "UPDATE listings SET status = ? WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')",
-    )
-      .bind(action, id, Number(user.id))
-      .run();
+    const update = await rows(
+      db(c.env)
+        .from('listings')
+        .update({ status: action })
+        .eq('id', id)
+        .eq('seller_id', Number(user.id))
+        .in('status', ['available', 'sold'])
+        .select('id'),
+      'update listing status',
+    );
 
-    if (Number(update.meta?.changes ?? 0) > 0) {
+    if (update.length > 0) {
       flash(
         c,
         action === 'sold' ? 'Marked as sold.' : 'Marked as unsold and returned to the dashboard.',
         'success',
       );
     } else {
-      const current = await c.env.DB.prepare(
-        "SELECT status FROM listings WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')",
-      )
-        .bind(id, Number(user.id))
-        .first();
+      const current = await row(
+        db(c.env)
+          .from('listings')
+          .select('status')
+          .eq('id', id)
+          .eq('seller_id', Number(user.id))
+          .in('status', ['available', 'sold'])
+          .limit(1),
+        'load listing status',
+      );
 
       flash(
         c,
@@ -474,26 +509,27 @@ seller.post('/my-listings', async (c) => {
       );
     }
   } else if (action === 'delete') {
-    const listing = await c.env.DB.prepare('SELECT image_path FROM listings WHERE id = ? AND seller_id = ?')
-      .bind(id, Number(user.id))
-      .first();
+    const listing = await row(
+      db(c.env).from('listings').select('image_path').eq('id', id).eq('seller_id', Number(user.id)).limit(1),
+      'load listing before delete',
+    );
 
     if (listing) {
-      const { results: extra } = await c.env.DB.prepare(
-        'SELECT image_path FROM listing_extra_images WHERE listing_id = ?',
-      )
-        .bind(id)
-        .all();
+      const extra = await rows(
+        db(c.env).from('listing_extra_images').select('image_path').eq('listing_id', id),
+        'load listing photos before delete',
+      );
 
-      const keys = [...extra.map((row) => row.image_path), listing.image_path]
+      const keys = [...extra.map((photo) => photo.image_path), listing.image_path]
         .filter(Boolean)
         .map((path) => (String(path).includes('/') ? String(path) : `listings/${String(path).split('/').pop()}`));
 
-      const removed = await c.env.DB.prepare('DELETE FROM listings WHERE id = ? AND seller_id = ?')
-        .bind(id, Number(user.id))
-        .run();
+      const removed = await rows(
+        db(c.env).from('listings').delete().eq('id', id).eq('seller_id', Number(user.id)).select('id'),
+        'delete listing',
+      );
 
-      if (Number(removed.meta?.changes ?? 0) > 0) {
+      if (removed.length > 0) {
         await deleteImages(c.env, keys);
         flash(c, 'Listing deleted.', 'success');
       }

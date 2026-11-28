@@ -24,6 +24,7 @@ import {
   yearOf,
 } from '../lib/html.js';
 import { deleteImages, isEmptyFile, serveImage, storeImage } from '../lib/images.js';
+import { count, db, row, rows } from '../lib/supabase.js';
 
 const profile = new Hono();
 
@@ -49,14 +50,20 @@ profile.get('/profile/avatar/:id', async (c) => {
   const id = Number.parseInt(c.req.param('id'), 10);
   if (!Number.isInteger(id) || id < 1) return c.text('No image.', 404);
 
-  const row = await c.env.DB.prepare(
-    `SELECT profile_image_path FROM users
-      WHERE id = ? AND (? = 'admin' OR (is_disabled = 0 AND (status = 'approved' OR role = 'admin')))`,
-  )
-    .bind(id, user.role)
-    .first();
+  const owner = await row(
+    db(c.env)
+      .from('users')
+      .select('profile_image_path,status,role,is_disabled')
+      .eq('id', id)
+      .limit(1),
+    'load avatar owner',
+  );
+  const visible =
+    owner &&
+    (user.role === 'admin' ||
+      (!owner.is_disabled && (owner.status === 'approved' || owner.role === 'admin')));
 
-  const filename = validFilename(row?.profile_image_path);
+  const filename = validFilename(visible ? owner.profile_image_path : null);
   if (!filename) return c.text('No image.', 404);
 
   return serveImage(c, `profiles/${filename}`, {
@@ -91,9 +98,14 @@ async function handleProfilePost(c, user, profileRow) {
       } else {
         const previous = validFilename(profileRow.profile_image_path);
         try {
-          await c.env.DB.prepare('UPDATE users SET profile_image_path = ? WHERE id = ?')
-            .bind(key.split('/').pop(), Number(profileRow.id))
-            .run();
+          await rows(
+            db(c.env)
+              .from('users')
+              .update({ profile_image_path: key.split('/').pop() })
+              .eq('id', Number(profileRow.id))
+              .select('id'),
+            'save profile photo',
+          );
         } catch (dbError) {
           console.error('Profile image update failed.', dbError);
           await deleteImages(c.env, [key]);
@@ -109,9 +121,14 @@ async function handleProfilePost(c, user, profileRow) {
     }
   } else if (action === 'remove') {
     const previous = validFilename(profileRow.profile_image_path);
-    await c.env.DB.prepare('UPDATE users SET profile_image_path = NULL WHERE id = ?')
-      .bind(Number(profileRow.id))
-      .run();
+    await rows(
+      db(c.env)
+        .from('users')
+        .update({ profile_image_path: null })
+        .eq('id', Number(profileRow.id))
+        .select('id'),
+      'remove profile photo',
+    );
     if (previous) await deleteImages(c.env, [`profiles/${previous}`]);
     flash(c, 'Your profile photo has been removed.', 'success');
   } else if (action === 'save_bio') {
@@ -119,32 +136,53 @@ async function handleProfilePost(c, user, profileRow) {
     if (bio.length > 500) {
       flash(c, 'Your bio must be 500 characters or fewer.');
     } else {
-      await c.env.DB.prepare('UPDATE users SET bio = ? WHERE id = ?')
-        .bind(bio === '' ? null : bio, Number(profileRow.id))
-        .run();
+      await rows(
+        db(c.env)
+          .from('users')
+          .update({ bio: bio === '' ? null : bio })
+          .eq('id', Number(profileRow.id))
+          .select('id'),
+        'save bio',
+      );
       flash(c, 'Your bio has been updated.', 'success');
     }
   } else if (action === 'save_email') {
     const email = String(form.get('email') ?? '').trim().toLowerCase();
 
     if (email === '') {
-      await c.env.DB.prepare('UPDATE users SET email = NULL WHERE id = ?')
-        .bind(Number(profileRow.id))
-        .run();
+      await rows(
+        db(c.env)
+          .from('users')
+          .update({ email: null })
+          .eq('id', Number(profileRow.id))
+          .select('id'),
+        'remove recovery email',
+      );
       flash(c, 'Your password recovery email has been removed.', 'success');
     } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 150) {
       flash(c, 'Enter a valid email address, for example student@uv.edu.ph.');
     } else {
-      const clash = await c.env.DB.prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id <> ?')
-        .bind(email, Number(profileRow.id))
-        .first();
+      const clash = await row(
+        db(c.env)
+          .from('users')
+          .select('id')
+          .eq('email', email)
+          .neq('id', Number(profileRow.id))
+          .limit(1),
+        'check recovery email',
+      );
 
       if (clash) {
         flash(c, 'That email address is already used by another account.');
       } else {
-        await c.env.DB.prepare('UPDATE users SET email = ? WHERE id = ?')
-          .bind(email, Number(profileRow.id))
-          .run();
+        await rows(
+          db(c.env)
+            .from('users')
+            .update({ email })
+            .eq('id', Number(profileRow.id))
+            .select('id'),
+          'save recovery email',
+        );
         flash(
           c,
           `Password recovery email saved as ${email}. You can now reset your own password from the sign-in page.`,
@@ -166,22 +204,28 @@ async function handleProfilePost(c, user, profileRow) {
     } else if (newPassword !== confirmPassword) {
       flash(c, 'The new passwords do not match.');
     } else {
-      const row = await c.env.DB.prepare('SELECT password_hash FROM users WHERE id = ?')
-        .bind(Number(user.id))
-        .first();
+      const account = await row(
+        db(c.env).from('users').select('password_hash').eq('id', Number(user.id)).limit(1),
+        'load password',
+      );
 
-      if (!row || !(await verifyPassword(currentPassword, row.password_hash))) {
+      if (!account || !(await verifyPassword(currentPassword, account.password_hash))) {
         flash(c, 'Your current password is incorrect.');
-      } else if (await verifyPassword(newPassword, row.password_hash)) {
+      } else if (await verifyPassword(newPassword, account.password_hash)) {
         flash(c, 'Choose a new password that is different from your current one.');
       } else {
-        await c.env.DB.batch([
-          c.env.DB.prepare('UPDATE users SET password_hash = ? WHERE id = ?').bind(
-            await hashPassword(newPassword),
-            Number(user.id),
-          ),
-          c.env.DB.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(Number(user.id)),
-        ]);
+        await rows(
+          db(c.env)
+            .from('users')
+            .update({ password_hash: await hashPassword(newPassword) })
+            .eq('id', Number(user.id))
+            .select('id'),
+          'change password',
+        );
+        await rows(
+          db(c.env).from('password_resets').delete().eq('user_id', Number(user.id)).select('user_id'),
+          'clear reset codes',
+        );
         flash(c, 'Your password has been changed.', 'success');
       }
     }
@@ -196,16 +240,19 @@ async function handleProfilePost(c, user, profileRow) {
       } else if (comment === null) {
         flash(c, 'Feedback must be 600 characters or fewer.');
       } else {
-        await c.env.DB.prepare(
-          `INSERT INTO user_reviews (target_user_id, reviewer_id, rating, comment_text)
-           VALUES (?, ?, ?, ?)
-           ON CONFLICT (target_user_id, reviewer_id) DO UPDATE SET
-             rating = excluded.rating,
-             comment_text = excluded.comment_text,
-             updated_at = CURRENT_TIMESTAMP`,
-        )
-          .bind(Number(profileRow.id), Number(user.id), rating, comment)
-          .run();
+        await rows(
+          db(c.env).from('user_reviews').upsert(
+            {
+              target_user_id: Number(profileRow.id),
+              reviewer_id: Number(user.id),
+              rating,
+              comment_text: comment,
+              updated_at: new Date().toISOString(),
+            },
+            { onConflict: 'target_user_id,reviewer_id' },
+          ).select('id'),
+          'save member feedback',
+        );
         flash(c, 'Your member feedback has been saved.', 'success');
       }
     }
@@ -214,12 +261,17 @@ async function handleProfilePost(c, user, profileRow) {
     if (!Number.isInteger(reviewId) || reviewId < 1) {
       flash(c, 'That feedback could not be found.');
     } else {
-      const result = await c.env.DB.prepare(
-        'DELETE FROM user_reviews WHERE id = ? AND target_user_id = ? AND reviewer_id = ?',
-      )
-        .bind(reviewId, Number(profileRow.id), Number(user.id))
-        .run();
-      const deleted = Number(result.meta?.changes ?? 0) > 0;
+      const result = await rows(
+        db(c.env)
+          .from('user_reviews')
+          .delete()
+          .eq('id', reviewId)
+          .eq('target_user_id', Number(profileRow.id))
+          .eq('reviewer_id', Number(user.id))
+          .select('id'),
+        'delete member feedback',
+      );
+      const deleted = result.length > 0;
       flash(
         c,
         deleted ? 'Your feedback has been removed.' : 'That feedback could not be found.',
@@ -238,49 +290,84 @@ async function renderProfile(c, user, profileRow) {
   const profileUrl = isOwnProfile ? '/profile' : `/profile/${Number(profileRow.id)}`;
   const csrf = await csrfField(c);
 
-  const activeCount = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS total FROM listings WHERE seller_id = ? AND status = ?',
-  )
-    .bind(Number(profileRow.id), 'available')
-    .first();
-  const soldCount = await c.env.DB.prepare(
-    'SELECT COUNT(*) AS total FROM listings WHERE seller_id = ? AND status = ?',
-  )
-    .bind(Number(profileRow.id), 'sold')
-    .first();
+  const activeCount = await count(
+    db(c.env)
+      .from('listings')
+      .select('id', { count: 'exact', head: true })
+      .eq('seller_id', Number(profileRow.id))
+      .eq('status', 'available'),
+    'count active listings',
+  );
+  const soldCount = await count(
+    db(c.env)
+      .from('listings')
+      .select('id', { count: 'exact', head: true })
+      .eq('seller_id', Number(profileRow.id))
+      .eq('status', 'sold'),
+    'count sold listings',
+  );
 
   const profileImage = profileImageUrl(profileRow.profile_image_path, profileRow.id);
-  const reviewFilter = `reviewer.is_disabled = 0 AND (reviewer.status = 'approved' OR reviewer.role = 'admin')`;
 
-  const reviewStats = await c.env.DB.prepare(
-    `SELECT COUNT(*) AS review_count, AVG(r.rating) AS average_rating
-       FROM user_reviews r JOIN users reviewer ON reviewer.id = r.reviewer_id
-      WHERE r.target_user_id = ? AND ${reviewFilter}`,
-  )
-    .bind(Number(profileRow.id))
-    .first();
+  // Reviews are read first and their authors second, then filtered the same way
+  // the old join did: disabled accounts and unverified members do not show.
+  const storedReviews = await rows(
+    db(c.env)
+      .from('user_reviews')
+      .select('id,reviewer_id,rating,comment_text,created_at,updated_at')
+      .eq('target_user_id', Number(profileRow.id))
+      .order('updated_at', { ascending: false })
+      .order('id', { ascending: false }),
+    'load member reviews',
+  );
 
-  const { results: userReviews } = await c.env.DB.prepare(
-    `SELECT r.id, r.reviewer_id, r.rating, r.comment_text, r.created_at, r.updated_at,
-            reviewer.full_name AS reviewer_name, reviewer.profile_image_path AS reviewer_image
-       FROM user_reviews r JOIN users reviewer ON reviewer.id = r.reviewer_id
-      WHERE r.target_user_id = ? AND ${reviewFilter}
-      ORDER BY r.updated_at DESC LIMIT 50`,
-  )
-    .bind(Number(profileRow.id))
-    .all();
+  const reviewerIds = [...new Set(storedReviews.map((review) => Number(review.reviewer_id)))];
+  const reviewers = new Map();
+  if (reviewerIds.length) {
+    const reviewerRows = await rows(
+      db(c.env)
+        .from('users')
+        .select('id,full_name,profile_image_path,status,role,is_disabled')
+        .in('id', reviewerIds),
+      'load review authors',
+    );
+    for (const reviewer of reviewerRows) reviewers.set(Number(reviewer.id), reviewer);
+  }
+
+  const visibleReviews = storedReviews.filter((review) => {
+    const reviewer = reviewers.get(Number(review.reviewer_id));
+    return (
+      reviewer &&
+      !reviewer.is_disabled &&
+      (reviewer.status === 'approved' || reviewer.role === 'admin')
+    );
+  });
+
+  const reviewCount = visibleReviews.length;
+  const averageRating = reviewCount
+    ? visibleReviews.reduce((total, review) => total + Number(review.rating), 0) / reviewCount
+    : null;
+  const userReviews = visibleReviews.slice(0, 50).map((review) => {
+    const reviewer = reviewers.get(Number(review.reviewer_id));
+    return {
+      ...review,
+      reviewer_name: reviewer.full_name,
+      reviewer_image: reviewer.profile_image_path,
+    };
+  });
 
   let myReview = null;
   if (!isOwnProfile) {
-    myReview =
-      (await c.env.DB.prepare(
-        'SELECT id, rating, comment_text FROM user_reviews WHERE target_user_id = ? AND reviewer_id = ?',
-      )
-        .bind(Number(profileRow.id), Number(user.id))
-        .first()) ?? null;
+    myReview = await row(
+      db(c.env)
+        .from('user_reviews')
+        .select('id,rating,comment_text')
+        .eq('target_user_id', Number(profileRow.id))
+        .eq('reviewer_id', Number(user.id))
+        .limit(1),
+      'load own member feedback',
+    );
   }
-
-  const reviewCount = Number(reviewStats?.review_count ?? 0);
 
   const avatarBlock = isOwnProfile
     ? `        <button class="avatar avatar-trigger${profileImage ? ' has-image' : ''}" type="button" data-dialog-open="profile-edit-dialog" aria-label="Edit profile photo and bio">
@@ -442,7 +529,7 @@ ${editDialog}
           <h2>Member ratings</h2>
         </div>
         <div class="feedback-average">
-          <strong>${reviewCount ? `${e(Number(reviewStats.average_rating).toFixed(1))} / 5` : 'No ratings'}</strong>
+          <strong>${averageRating === null ? 'No ratings' : `${e(averageRating.toFixed(1))} / 5`}</strong>
           <span>${reviewCount} ${reviewCount === 1 ? 'review' : 'reviews'}</span>
         </div>
       </header>
@@ -483,8 +570,8 @@ ${String(review.comment_text ?? '') !== '' ? `          <p class="feedback-comme
     </section>
 
     <section class="stats-grid">
-      <div class="stat-box"><div class="stat-number">${Number(activeCount?.total ?? 0)}</div><div class="stat-label">Active listings</div></div>
-      <div class="stat-box"><div class="stat-number">${Number(soldCount?.total ?? 0)}</div><div class="stat-label">Items sold</div></div>
+      <div class="stat-box"><div class="stat-number">${activeCount}</div><div class="stat-label">Active listings</div></div>
+      <div class="stat-box"><div class="stat-number">${soldCount}</div><div class="stat-label">Items sold</div></div>
       <div class="stat-box"><div class="stat-number">${e(yearOf(profileRow.created_at))}</div><div class="stat-label">Member since</div></div>
     </section>
 
@@ -507,13 +594,20 @@ ${bottomNav('/profile')}
 }
 
 async function loadProfileRow(c, user, id) {
-  return c.env.DB.prepare(
-    `SELECT id, full_name, student_no, program, email, bio, profile_image_path, status, role, is_disabled, created_at
-       FROM users
-      WHERE id = ? AND (? = 'admin' OR (is_disabled = 0 AND (status = 'approved' OR role = 'admin')))`,
-  )
-    .bind(id, user.role)
-    .first();
+  return row(
+    db(c.env)
+      .from('users')
+      .select('id,full_name,student_no,program,email,bio,profile_image_path,status,role,is_disabled,created_at')
+      .eq('id', id)
+      .limit(1),
+    'load profile',
+  ).then((profile) => {
+    if (!profile) return null;
+    if (user.role === 'admin') return profile;
+    if (profile.is_disabled) return null;
+    if (profile.status !== 'approved' && profile.role !== 'admin') return null;
+    return profile;
+  });
 }
 
 profile.get('/profile', async (c) => {

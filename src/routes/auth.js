@@ -20,6 +20,7 @@ import { e, flashHtml, layout } from '../lib/html.js';
 import { storeImage, isEmptyFile } from '../lib/images.js';
 import { isMailConfigured } from '../lib/mail.js';
 import { checkResetCode, emailReset, findResetUser, issueReset } from '../lib/password-resets.js';
+import { db, isoNow, row, rows, uniqueViolation } from '../lib/supabase.js';
 
 const auth = new Hono();
 
@@ -215,14 +216,17 @@ auth.post('/login', async (c) => {
     } else if (studentNo === '' || password === '') {
       error = 'Enter your student number and password.';
     } else {
-      const found = await c.env.DB.prepare(
-        'SELECT id, password_hash, role, status, is_disabled FROM users WHERE student_no = ?',
-      )
-        .bind(studentNo)
-        .first();
+      const found = await row(
+        db(c.env)
+          .from('users')
+          .select('id,password_hash,role,status,is_disabled')
+          .eq('student_no', studentNo)
+          .limit(1),
+        'sign in',
+      );
 
       if (found && (await verifyPassword(password, found.password_hash))) {
-        if (Number(found.is_disabled) === 1) {
+        if (found.is_disabled) {
           error = ACCOUNT_DISABLED_MESSAGE;
         } else {
           await writeSession(c, { ...(session ?? {}), fails: 0, lockedUntil: 0 });
@@ -248,19 +252,26 @@ auth.post('/login', async (c) => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailInput) || emailInput.length > 150) {
       error = 'Enter the email address on your account.';
     } else {
-      const user = await c.env.DB.prepare(
-        'SELECT id, full_name, email FROM users WHERE LOWER(email) = ? AND is_disabled = 0',
-      )
-        .bind(emailInput)
-        .first();
+      const user = await row(
+        db(c.env)
+          .from('users')
+          .select('id,full_name,email')
+          .eq('email', emailInput)
+          .eq('is_disabled', false)
+          .limit(1),
+        'look up recovery email',
+      );
 
       if (user) {
-        const recent = await c.env.DB.prepare(
-          `SELECT 1 AS ok FROM password_resets
-            WHERE user_id = ? AND created_at > datetime('now', '-1 minute')`,
-        )
-          .bind(Number(user.id))
-          .first();
+        const recent = await row(
+          db(c.env)
+            .from('password_resets')
+            .select('user_id')
+            .eq('user_id', user.id)
+            .gt('created_at', isoNow(-60_000))
+            .limit(1),
+          'check recent reset',
+        );
 
         if (!recent) {
           const reset = await issueReset(c, Number(user.id));
@@ -330,16 +341,23 @@ auth.post('/login', async (c) => {
       if (!row) {
         error = RESET_INVALID;
       } else {
-        const result = await c.env.DB.prepare(
-          'UPDATE users SET password_hash = ? WHERE id = ? AND is_disabled = 0',
-        )
-          .bind(await hashPassword(newPassword), Number(row.user_id))
-          .run();
+        const result = await rows(
+          db(c.env)
+            .from('users')
+            .update({ password_hash: await hashPassword(newPassword) })
+            .eq('id', Number(row.user_id))
+            .eq('is_disabled', false)
+            .select('id'),
+          'reset password',
+        );
 
-        if (Number(result.meta?.changes ?? 0) !== 1) {
+        if (result.length !== 1) {
           error = RESET_INVALID;
         } else {
-          await c.env.DB.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(Number(row.user_id)).run();
+          await rows(
+            db(c.env).from('password_resets').delete().eq('user_id', Number(row.user_id)).select('user_id'),
+            'clear reset codes',
+          );
           flash(c, 'Your password has been updated. Sign in with your new password.', 'success');
           return c.redirect('/login');
         }
@@ -500,31 +518,28 @@ auth.post('/register', async (c) => {
 
   if (Object.keys(errors).length === 0) {
     try {
-      const result = await c.env.DB.prepare(
-        `INSERT INTO users (full_name, student_no, program, contact, email, password_hash, student_id_path)
-         VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      )
-        .bind(
-          old.fullName,
-          old.studentNo,
-          old.program,
-          old.email,
-          old.email.toLowerCase(),
-          await hashPassword(password),
-          idKey,
-        )
-        .run();
+      const created = await row(
+        db(c.env).from('users').insert({
+          full_name: old.fullName,
+          student_no: old.studentNo,
+          program: old.program,
+          contact: old.email,
+          email: old.email.toLowerCase(),
+          password_hash: await hashPassword(password),
+          student_id_path: idKey,
+        }).select('id'),
+        'create account',
+      );
 
-      await loginUser(c, Number(result.meta.last_row_id));
+      await loginUser(c, Number(created.id));
       flash(c, 'Account created. An admin will review your student ID soon.', 'success');
       return c.redirect('/pending');
     } catch (error) {
       if (idKey) await c.env.FILES.delete(idKey).catch(() => {});
-      const message = String(error?.message ?? '');
-      if (message.includes('users.email')) {
+      if (uniqueViolation(error, 'uq_users_email')) {
         errors.email = 'That email address is already used by another account.';
       } else {
-        errors.studentNo = message.includes('UNIQUE')
+        errors.studentNo = uniqueViolation(error, 'uq_users_student_no')
           ? 'That student number is already registered.'
           : 'Something went wrong. Please try again.';
       }

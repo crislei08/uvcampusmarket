@@ -10,8 +10,7 @@ await build({
   platform: 'neutral',
   mainFields: ['module', 'main'],
   conditions: ['workerd', 'worker', 'browser'],
-  // pg is loaded lazily by src/lib/postgres.js, only where DATABASE_URL is set,
-  // so the Worker bundle keeps it as a deferred import.
-  external: ['node:*', 'pg'],
+  // Supabase is plain HTTPS (fetch), so nothing needs to be kept external.
+  external: ['node:*'],
   logLevel: 'info',
 });
