@@ -54,7 +54,7 @@ function postPage({ mode, old, errors, existingImages, csrf, listingId }) {
   const photoPrompt = mode === 'edit'
     ? imageSlotsRemaining > 0
       ? `Add up to ${imageSlotsRemaining} more photos`
-      : 'All listing photo slots are in use'
+      : 'Tick Remove on a photo to swap it for a new one'
     : `Add up to ${MAX_LISTING_IMAGES} product photos`;
   const formAction = mode === 'edit' ? `/post/${Number(listingId)}` : '/post';
 
@@ -96,7 +96,7 @@ ${existingImages
       ${fieldError(errors, 'form')}
       <div>
         <label class="upload-box">
-          <input type="file" name="images" accept="image/png,image/jpeg,image/webp" multiple data-max-files="${mode === 'edit' ? imageSlotsRemaining : MAX_LISTING_IMAGES}"${mode === 'edit' && imageSlotsRemaining === 0 ? ' disabled' : ''} />
+          <input type="file" name="images" accept="image/png,image/jpeg,image/webp" multiple data-max-files="${mode === 'edit' ? imageSlotsRemaining : MAX_LISTING_IMAGES}" />
           <span class="upload-icon">+</span>
           <span class="upload-text" data-default-text="${e(photoPrompt)}" aria-live="polite">${e(photoPrompt)}</span>
           <span class="upload-sub">JPG, PNG or WebP · up to 5 MB each</span>
@@ -290,9 +290,15 @@ async function handleSave(c, user, listingId) {
   const files = form.getAll('images').filter((file) => !isEmptyFile(file));
   let newKeys = [];
 
-  // An edit must leave the listing with a cover photo.
+  // An edit must leave the listing with a cover photo, and ticking Remove is
+  // what frees a slot for a replacement upload.
   if (mode === 'edit' && keptImages.length + files.length === 0) {
     errors.image = 'Keep at least one photo on your listing.';
+  } else if (files.length > slots) {
+    errors.image =
+      slots === 0
+        ? 'All photo slots are full. Tick Remove on a photo to add a replacement.'
+        : `Choose no more than ${slots} new photo${slots === 1 ? '' : 's'}.`;
   }
 
   if (Object.keys(errors).length === 0) {

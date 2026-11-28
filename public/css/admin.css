@@ -753,3 +753,51 @@
 .save-email-button:hover {
   background: #f3f1ec;
 }
+
+/* Dashboard switch for approving new signups automatically. */
+.auto-approve-card {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin: 14px 0 0;
+  padding: 14px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.auto-approve-card h2 {
+  margin: 0 0 4px;
+  font-size: 0.95rem;
+}
+
+.auto-approve-card p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.45;
+}
+
+.auto-approve-card form {
+  margin: 0;
+}
+
+.auto-approve-button {
+  min-height: 36px;
+  padding: 0 12px;
+  border: 1px solid rgba(105, 231, 166, 0.3);
+  border-radius: 9px;
+  background: rgba(105, 231, 166, 0.1);
+  color: #69e7a6;
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.auto-approve-button.is-on {
+  border-color: rgba(240, 112, 98, 0.28);
+  background: rgba(240, 112, 98, 0.08);
+  color: var(--danger);
+}

@@ -16,6 +16,7 @@ import {
 import { serveImage } from '../lib/images.js';
 import { deleteListingPhotos, listingPhotoKeys } from '../lib/listing-photos.js';
 import { isMailConfigured } from '../lib/mail.js';
+import { isAutoApproveOn, setAutoApprove } from '../lib/settings.js';
 import { emailReset, issueReset } from '../lib/password-resets.js';
 import { count, db, row, rows } from '../lib/supabase.js';
 import { UNIVERSITY_EMAIL_HINT, isUniversityEmail } from '../lib/university-email.js';
@@ -207,6 +208,16 @@ admin.post('/admin', async (c) => {
         flash(c, `Password recovery email for ${student.full_name} saved as ${email}.`, 'success');
       }
     }
+  } else if (action === 'toggle_auto_approve') {
+    const next = !(await isAutoApproveOn(c.env));
+    await setAutoApprove(c.env, next);
+    flash(
+      c,
+      next
+        ? 'Automatic approval is on. New signups can post right away.'
+        : 'Automatic approval is off. New signups wait in the verification queue.',
+      'success',
+    );
   } else if (action === 'flag' || action === 'unflag') {
     const result = await rows(
       db(c.env)
@@ -306,6 +317,7 @@ admin.get('/admin', async (c) => {
       'count approved students',
     );
 
+    const autoApprove = await isAutoApproveOn(c.env);
     const recentRows = await rows(
       db(c.env)
         .from('listings')
@@ -344,6 +356,20 @@ admin.get('/admin', async (c) => {
           <strong>${Object.keys(CATEGORIES).length}</strong><span>Categories</span>
         </a>
       </div>
+
+      <section class="auto-approve-card" aria-label="Automatic approval for new signups">
+        <div>
+          <h2>New signups</h2>
+          <p>${autoApprove
+            ? 'Automatic approval is <strong>on</strong>. New students can post the moment they register.'
+            : 'Automatic approval is <strong>off</strong>. New students wait in the verification queue.'}</p>
+        </div>
+        <form method="post" action="/admin">
+          ${csrf}
+          <input type="hidden" name="view" value="dashboard">
+          <button type="submit" class="auto-approve-button${autoApprove ? ' is-on' : ''}" name="action" value="toggle_auto_approve">Turn ${autoApprove ? 'off' : 'on'}</button>
+        </form>
+      </section>
 
       <h2 class="recent-heading" id="recent-listings" tabindex="-1">Recent listings</h2>
       <div class="admin-listings">

@@ -19,6 +19,7 @@ import {
 import { e, flashHtml, layout } from '../lib/html.js';
 import { storeImage, isEmptyFile } from '../lib/images.js';
 import { isMailConfigured } from '../lib/mail.js';
+import { isAutoApproveOn } from '../lib/settings.js';
 import { UNIVERSITY_EMAIL_HINT, isUniversityEmail } from '../lib/university-email.js';
 import {
   RESET_TTL_MINUTES,
@@ -528,6 +529,8 @@ auth.post('/register', async (c) => {
 
   if (Object.keys(errors).length === 0) {
     try {
+      // The admin dashboard can approve new students without a manual review.
+      const autoApprove = await isAutoApproveOn(c.env);
       const created = await row(
         db(c.env).from('users').insert({
           full_name: old.fullName,
@@ -537,13 +540,20 @@ auth.post('/register', async (c) => {
           email: old.email.toLowerCase(),
           password_hash: await hashPassword(password),
           student_id_path: idKey,
+          status: autoApprove ? 'approved' : 'pending',
         }).select('id'),
         'create account',
       );
 
       await loginUser(c, Number(created.id));
-      flash(c, 'Account created. An admin will review your student ID soon.', 'success');
-      return c.redirect('/pending');
+      flash(
+        c,
+        autoApprove
+          ? 'Account created. You can start buying and selling right away.'
+          : 'Account created. An admin will review your student ID soon.',
+        'success',
+      );
+      return c.redirect(autoApprove ? '/home' : '/pending');
     } catch (error) {
       if (idKey) await c.env.FILES.delete(idKey).catch(() => {});
       if (uniqueViolation(error, 'uq_users_email')) {
