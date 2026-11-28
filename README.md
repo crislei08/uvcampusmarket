@@ -100,10 +100,10 @@ Worker gets the values from Sites → Secrets.
 
 ### One-time import from the old D1 database
 
-`scripts/migrate-d1-to-supabase.mjs` copies the rows that still live in D1 into
+`scripts/migrate-d1-to-supabase.mjs` copied the rows that still lived in D1 into
 Supabase. It has to run through the deployed Worker, because the D1 binding is
-the only thing that can read that database, so the Worker exposes a temporary
-admin-only `GET /admin/d1-export` (nothing in the app calls it).
+the only thing that can read that database, so the Worker briefly exposed an
+admin-only `GET /admin/d1-export` for the one-time import.
 
 1. Run `supabase/003_reset_identity_sequences.sql` once in the SQL editor.
 2. Run the import:
@@ -122,9 +122,11 @@ again if a table reports a problem - and it prints a D1/Supabase row count per
 table. `--dry-run` reports without writing; `--input FILE` replays a saved
 export.
 
-After the import looks right, delete the `D1_TABLES` block and the
-`/admin/d1-export` route from `src/routes/admin.js`, redeploy, and remove the old
-`DB` binding from the site - from then on Supabase is the only database.
+**The import has been run** against the live database and the `/admin/d1-export`
+route has been removed from `src/routes/admin.js`, so no D1 code is left in the
+app. Re-running the script would mean temporarily restoring that route; the old
+`DB` binding can now be deleted from the site, leaving Supabase as the only
+database.
 
 ## Seeded accounts
 
