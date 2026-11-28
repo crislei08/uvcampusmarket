@@ -28,6 +28,16 @@ const STUDENT_FILTERS = {
   disabled: 'Disabled',
 };
 
+function mailFailureNote(mailed) {
+  const reason = String(mailed?.reason ?? '');
+  if (reason === 'not-configured') return ' (email delivery is not configured)';
+  if (reason.startsWith('provider-')) {
+    return ` (the mail provider rejected it with status ${reason.slice('provider-'.length)})`;
+  }
+  if (reason === 'network') return ' (the mail provider could not be reached)';
+  return '';
+}
+
 async function logAction(env, adminId, action, userId = null, listingId = null) {
   await rows(
     db(env).from('admin_actions').insert({
@@ -156,9 +166,7 @@ admin.post('/admin', async (c) => {
         mailed.sent
           ? `Reset link and code emailed to ${student.email}. You can also copy the link below.`
           : student.email
-            ? `Could not email ${student.email}${
-                mailed.reason === 'not-configured' ? ' (email delivery is not configured)' : ''
-              }. Copy the link below and send it manually.`
+            ? `Could not email ${student.email}${mailFailureNote(mailed)}. Copy the link below and send it manually.`
             : 'This student has no email on file. Copy the link below and send it manually.',
         mailed.sent ? 'success' : 'error',
       );
