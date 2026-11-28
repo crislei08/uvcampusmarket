@@ -23,6 +23,7 @@ import {
   timeAgo,
   yearOf,
 } from '../lib/html.js';
+import { UNIVERSITY_EMAIL_HINT, isUniversityEmail } from '../lib/university-email.js';
 import { deleteImages, isEmptyFile, serveImage, storeImage } from '../lib/images.js';
 import { count, db, row, rows } from '../lib/supabase.js';
 
@@ -72,8 +73,20 @@ profile.get('/profile/avatar/:id', async (c) => {
   });
 });
 
+/**
+ * Profile edits arrive as urlencoded bodies for text fields and as multipart
+ * for the photo upload, so both shapes are read the same way here.
+ */
+async function readProfileForm(c) {
+  const type = c.req.header('content-type') ?? '';
+  if (type.includes('multipart/form-data')) return c.req.formData();
+
+  const body = await c.req.parseBody();
+  return { get: (name) => (name in body ? body[name] : null) };
+}
+
 async function handleProfilePost(c, user, profileRow) {
-  const form = await c.req.formData();
+  const form = await readProfileForm(c);
   if (!(await verifyCsrf(c, form.get('csrf')))) {
     return c.text('Your session expired. Go back, refresh the page and try again.', 419);
   }
@@ -183,6 +196,8 @@ async function handleProfilePost(c, user, profileRow) {
       flash(c, 'Your password recovery email has been removed.', 'success');
     } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 150) {
       flash(c, 'Enter a valid email address, for example student@uv.edu.ph.');
+    } else if (!isUniversityEmail(email)) {
+      flash(c, UNIVERSITY_EMAIL_HINT);
     } else {
       const clash = await row(
         db(c.env)

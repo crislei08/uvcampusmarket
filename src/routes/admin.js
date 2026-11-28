@@ -17,6 +17,7 @@ import { serveImage } from '../lib/images.js';
 import { isMailConfigured } from '../lib/mail.js';
 import { emailReset, issueReset } from '../lib/password-resets.js';
 import { count, db, row, rows } from '../lib/supabase.js';
+import { UNIVERSITY_EMAIL_HINT, isUniversityEmail } from '../lib/university-email.js';
 
 const admin = new Hono();
 const RESET_NOTICE_COOKIE = 'cm_admin_reset';
@@ -187,6 +188,8 @@ admin.post('/admin', async (c) => {
       flash(c, 'That student account could not be found.');
     } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 150) {
       flash(c, 'Enter a valid email address, for example student@uv.edu.ph.');
+    } else if (!isUniversityEmail(email)) {
+      flash(c, UNIVERSITY_EMAIL_HINT);
     } else {
       const clash = await row(
         db(c.env).from('users').select('id').eq('email', email).neq('id', id).limit(1),

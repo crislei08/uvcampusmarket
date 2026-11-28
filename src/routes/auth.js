@@ -19,6 +19,7 @@ import {
 import { e, flashHtml, layout } from '../lib/html.js';
 import { storeImage, isEmptyFile } from '../lib/images.js';
 import { isMailConfigured } from '../lib/mail.js';
+import { UNIVERSITY_EMAIL_HINT, isUniversityEmail } from '../lib/university-email.js';
 import {
   RESET_TTL_MINUTES,
   checkResetCode,
@@ -509,6 +510,8 @@ auth.post('/register', async (c) => {
   if (old.program.length < 2 || old.program.length > 100) errors.program = 'Enter your program.';
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(old.email) || old.email.length > 150) {
     errors.email = 'Please enter a valid email address.';
+  } else if (!isUniversityEmail(old.email)) {
+    errors.email = UNIVERSITY_EMAIL_HINT;
   }
   if (password.length < 8) errors.password = 'Password must be at least 8 characters.';
   else if (password !== confirm) errors.confirm = 'Passwords do not match.';
