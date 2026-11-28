@@ -1,0 +1,42 @@
+/* Extra styles for the PHP version (loaded after each page's own CSS) */
+:root { --danger: #f07062; }
+
+.flash { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); font-size: 0.9rem; }
+.flash.success { color: #5ef4a8; border-color: rgba(94, 244, 168, 0.35); background: rgba(94, 244, 168, 0.06); }
+.flash.error { color: #ff8d84; border-color: rgba(255, 141, 132, 0.35); background: rgba(255, 141, 132, 0.06); }
+
+.form-error { margin: 0; min-height: 1.2em; color: #ff8d84; font-size: 0.9rem; }
+.field-error { margin-top: 8px; color: #ff8d84; font-size: 0.82rem; font-weight: 500; }
+
+a.listing-card { color: inherit; text-decoration: none; }
+.card-image.no-photo { background-image: none; background-color: #1d1d1d; }
+.status-pill.sold { color: #ff8d84; border-color: rgba(255, 141, 132, 0.45); background: rgba(255, 141, 132, 0.12); }
+
+a.row-link { color: inherit; text-decoration: none; }
+.signout-form { display: contents; }
+.signout { width: 100%; }
+button.profile-badge { border: 0; cursor: pointer; font: inherit; font-weight: 800; }
+
+.status-card .panel-heading { margin-bottom: 18px; }
+
+.my-list { display: grid; gap: 10px; align-content: start; flex: 1; padding-bottom: 16px; }
+.my-item { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: rgba(22, 24, 26, 0.9); }
+.my-thumb { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 10px; background: #1d1d1d center / cover no-repeat; }
+.my-copy { flex: 1; min-width: 0; }
+.my-copy a { display: block; overflow: hidden; color: var(--text); font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+.my-copy p { margin: 4px 0 0; color: var(--muted); font-size: 0.8rem; }
+.my-actions { display: flex; flex-direction: column; gap: 6px; }
+.my-actions button, .my-actions .edit-listing { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255, 255, 255, 0.04); color: var(--text); font: inherit; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
+.my-actions .edit-listing { display: flex; align-items: center; justify-content: center; text-decoration: none; }
+.my-actions .danger { color: var(--danger); border-color: rgba(240, 112, 98, 0.3); }
+.my-actions button:focus-visible, .my-actions .edit-listing:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
+
+.id-preview { overflow: hidden; }
+.id-preview img { display: block; width: 100%; max-height: 320px; object-fit: contain; }
+.queue-empty { padding: 28px 14px; border: 1px dashed var(--line); border-radius: 12px; color: var(--muted); text-align: center; }
+.plain-link { color: inherit; text-decoration: none; }
+.contents-form { display: contents; }
+.admin-listing-copy h3 { font-size: 0.8rem; }
+.admin-listing-copy p { font-size: 0.7rem; }
+.listing-status { font-size: 0.65rem; }
+.listing-actions { margin: 0; }

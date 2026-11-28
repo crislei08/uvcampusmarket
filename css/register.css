@@ -1,0 +1,283 @@
+:root {
+  color-scheme: dark;
+  --base: #151515;
+  --card: rgba(19, 19, 20, 0.92);
+  --card-strong: rgba(20, 21, 22, 0.96);
+  --line: rgba(255, 255, 255, 0.08);
+  --text: #f2f2f0;
+  --muted: rgba(220, 223, 216, 0.72);
+  --muted-strong: rgba(228, 232, 224, 0.88);
+  --green: #57f0a7;
+  --green-deep: #3ed48c;
+  --input: rgba(26, 27, 29, 0.92);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  min-height: 100%;
+  background: var(--base);
+  color: var(--text);
+  font-family: "Manrope", sans-serif;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+}
+
+body {
+  min-height: 100vh;
+}
+
+.register-shell {
+  width: min(100%, 700px);
+  margin: 0 auto;
+  padding: 42px 18px 40px;
+}
+
+.brand-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.logo-badge {
+  width: 58px;
+  height: 58px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border-radius: 15px;
+  border: 1px solid rgba(86, 240, 167, 0.45);
+  background: linear-gradient(135deg, rgba(36, 92, 62, 0.9), rgba(17, 25, 20, 0.95));
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 18px rgba(0, 0, 0, 0.2);
+}
+
+.logo-badge img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.brand-copy {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+
+.brand-copy .eyebrow {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.brand-copy h1 {
+  margin: 0;
+  font-size: clamp(2.4rem, 2.9vw, 3.3rem);
+  line-height: 1.05;
+  letter-spacing: -0.05em;
+}
+
+.register-card {
+  margin-top: 22px;
+  padding: 22px 24px 20px;
+  border-radius: 20px;
+  border: 1px solid var(--line);
+  background: rgba(23, 24, 25, 0.9);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
+}
+
+.section-tag {
+  margin: 0;
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.register-card h2 {
+  margin: 10px 0 12px;
+  font-size: clamp(2.4rem, 3vw, 3.1rem);
+  line-height: 1.05;
+  letter-spacing: -0.06em;
+}
+
+.subtitle {
+  margin: 0 0 22px;
+  color: var(--muted-strong);
+  font-size: 1.08rem;
+}
+
+.form-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.form-stack label {
+  display: block;
+  color: rgba(242, 240, 233, 0.94);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.password-field {
+  display: block;
+}
+
+.password-field > label {
+  margin: 0;
+}
+
+.form-stack input {
+  width: 100%;
+  height: 52px;
+  margin-top: 10px;
+  padding: 0 16px;
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  border-radius: 12px;
+  background: var(--input);
+  color: var(--text);
+  font: inherit;
+  box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+
+.password-input-wrap {
+  position: relative;
+  display: block;
+  margin-top: 10px;
+}
+
+.password-input-wrap input {
+  margin-top: 0;
+  padding-right: 76px;
+}
+
+.password-visibility-toggle {
+  position: absolute;
+  top: 50%;
+  right: 12px;
+  min-width: 48px;
+  padding: 6px 2px;
+  transform: translateY(-50%);
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--green);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.password-visibility-toggle:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.form-stack input::placeholder {
+  color: rgba(176, 181, 173, 0.7);
+  font-weight: 500;
+}
+
+.form-stack input:focus {
+  outline: none;
+  border-color: rgba(86, 240, 167, 0.7);
+  box-shadow: 0 0 0 3px rgba(86, 240, 167, 0.1), inset 0 2px 10px rgba(0, 0, 0, 0.22);
+}
+
+.upload-box {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 152px;
+  margin-top: 10px;
+  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.01);
+  text-align: center;
+  color: var(--muted-strong);
+  cursor: pointer;
+}
+
+.upload-box input {
+  display: none;
+}
+
+.upload-icon {
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: rgba(86, 240, 167, 0.12);
+  color: var(--green);
+  font-size: 2rem;
+  line-height: 1;
+  font-weight: 700;
+}
+
+.upload-title {
+  font-size: 1.05rem;
+  font-weight: 700;
+}
+
+.upload-subtitle {
+  font-size: 0.82rem;
+  color: var(--muted);
+}
+
+.primary-btn {
+  width: 100%;
+  min-height: 58px;
+  margin-top: 8px;
+  border: none;
+  border-radius: 14px;
+  background: linear-gradient(135deg, #6cf7b7, #4fe69b);
+  color: rgba(7, 22, 12, 0.88);
+  font: inherit;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  cursor: pointer;
+  box-shadow: 0 12px 22px rgba(79, 230, 155, 0.16);
+}
+
+.primary-btn:hover {
+  filter: brightness(1.04);
+}
+
+.auth-switch {
+  margin: 16px 0 0;
+  text-align: center;
+  color: var(--muted-strong);
+  font-size: 1rem;
+}
+
+.auth-switch a {
+  color: var(--green);
+  text-decoration: none;
+  font-weight: 700;
+}
+
+.auth-switch a:hover {
+  text-decoration: underline;
+}
+
+@media (max-width: 560px) {
+  .register-shell {
+    padding-top: 32px;
+  }
+
+  .register-card {
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+}
