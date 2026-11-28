@@ -84,7 +84,7 @@ function loginPage({
               <button class="password-visibility-toggle" type="button" data-toggle-password aria-controls="login-password" aria-pressed="false">Show</button>
             </span>
           </div>
-          <p class="password-recovery"><a class="text-button" href="/login?mode=forgot">Forgot your password?</a></p>
+          <p class="password-recovery"><a class="text-button" href="/login?mode=forgot">Forgot your password?</a> <span aria-hidden="true">·</span> <a class="text-button" href="/login?mode=reset">Have a reset code?</a></p>
           <p class="form-error" role="alert">${e(error)}</p>
           <button class="button button-primary" type="submit">Sign in <span aria-hidden="true">→</span></button>
         </form>
@@ -101,7 +101,7 @@ function loginPage({
           <p class="form-error" role="alert">${e(error)}</p>
           <button class="button button-primary" type="submit">Email me a reset code</button>
         </form>
-        <p class="auth-switch"><a class="text-button" href="/login">Back to sign in</a></p>`;
+        <p class="auth-switch"><a class="text-button" href="/login">Back to sign in</a> <span aria-hidden="true">·</span> <a class="text-button" href="/login?mode=reset">I already have a reset code</a></p>`;
   } else if (mode === 'reset') {
     panel = resetTokenValid
       ? `        <form class="form-stack" method="post" action="/login?mode=reset">
