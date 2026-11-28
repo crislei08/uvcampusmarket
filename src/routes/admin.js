@@ -14,6 +14,7 @@ import {
   timeAgo,
 } from '../lib/html.js';
 import { serveImage } from '../lib/images.js';
+import { deleteListingPhotos, listingPhotoKeys } from '../lib/listing-photos.js';
 import { isMailConfigured } from '../lib/mail.js';
 import { emailReset, issueReset } from '../lib/password-resets.js';
 import { count, db, row, rows } from '../lib/supabase.js';
@@ -226,10 +227,14 @@ admin.post('/admin', async (c) => {
         .update({ status: 'removed', is_flagged: false })
         .eq('id', id)
         .eq('is_flagged', true)
-        .select('id'),
+        .select('id,image_path'),
       'remove listing',
     );
     if (result.length > 0) {
+      // The row stays for the admin audit trail, so its photos are the only
+      // thing left to clean out of the bucket.
+      const photoKeys = await listingPhotoKeys(c, id, result[0].image_path);
+      await deleteListingPhotos(c, photoKeys);
       await logAction(c.env, adminId, 'remove_listing', null, id);
     }
   }

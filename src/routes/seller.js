@@ -16,6 +16,7 @@ import {
   timeAgo,
 } from '../lib/html.js';
 import { deleteImages, isEmptyFile, storeImages } from '../lib/images.js';
+import { deleteListingPhotos, listingPhotoKeys } from '../lib/listing-photos.js';
 import { count, db, row, rows } from '../lib/supabase.js';
 
 const seller = new Hono();
@@ -515,14 +516,9 @@ seller.post('/my-listings', async (c) => {
     );
 
     if (listing) {
-      const extra = await rows(
-        db(c.env).from('listing_extra_images').select('image_path').eq('listing_id', id),
-        'load listing photos before delete',
-      );
-
-      const keys = [...extra.map((photo) => photo.image_path), listing.image_path]
-        .filter(Boolean)
-        .map((path) => (String(path).includes('/') ? String(path) : `listings/${String(path).split('/').pop()}`));
+      // Photo keys have to be read while the rows still exist: deleting the
+      // listing cascades its listing_extra_images rows away.
+      const photoKeys = await listingPhotoKeys(c, id, listing.image_path);
 
       const removed = await rows(
         db(c.env).from('listings').delete().eq('id', id).eq('seller_id', Number(user.id)).select('id'),
@@ -530,7 +526,7 @@ seller.post('/my-listings', async (c) => {
       );
 
       if (removed.length > 0) {
-        await deleteImages(c.env, keys);
+        await deleteListingPhotos(c, photoKeys);
         flash(c, 'Listing deleted.', 'success');
       }
     }

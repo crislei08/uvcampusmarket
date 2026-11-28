@@ -119,7 +119,7 @@ function loginPage({
             <p class="form-error" role="alert">${e(error)}</p>
             <button class="button button-primary" type="submit">Update password</button>
           </form>
-        <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new code</a></p>`
+        <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new code</a> <span aria-hidden="true">·</span> <a class="text-button" href="/login">Back to sign in</a></p>`
       : `        <form class="form-stack" method="post" action="/login?mode=reset">
             ${csrf}
             <input type="hidden" name="mode" value="reset" />
@@ -130,7 +130,7 @@ function loginPage({
             <p class="form-error" role="alert">${e(error)}</p>
             <button class="button button-primary" type="submit">Update password</button>
           </form>
-        <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new code</a></p>`;
+        <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new code</a> <span aria-hidden="true">·</span> <a class="text-button" href="/login">Back to sign in</a></p>`;
   } else {
     panel = `        <p class="form-error" role="alert">${e(error)}</p>
         <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new reset link</a></p>`;
