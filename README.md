@@ -37,10 +37,23 @@ that folder is served or executed.
 | `id_image.php?id=N` | `/admin/id-image/N` (admin only) |
 | `uploads/listings/<file>` | `/uploads/listings/<file>` (signed-in members) |
 | `logout.php` | `POST /logout` |
+| — (new) | `/privacy`, `/terms` (public) |
+| — (new) | `POST /consent` (records the privacy/cookie acknowledgement) |
 
 All form posts keep the same field names as the PHP version, so the validation
 rules, messages, review upserts, five-photo limit and admin actions behave the
 same. CSRF protection is still per-session and every write is checked.
+
+### Privacy, terms and cookie notice
+
+A first-time visitor gets a blocking notice about privacy, terms and cookies on
+any HTML page, and must press **I understand** to carry on. Accepting stores the
+HttpOnly `cm_consent` cookie for one year, so it does not return; the button
+posts to `/consent` and redirects back to the page the visitor was on. The two
+legal pages stay readable before accepting, which is what the links inside the
+notice point to. The notice lives in `src/lib/consent.js` and is injected by the
+middleware in `src/index.js`, so it covers every page without touching each
+template. The sign-in card also links to both pages.
 
 ## Database (Supabase)
 

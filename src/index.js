@@ -7,7 +7,9 @@ import { Hono } from 'hono';
 import { currentUser, landingPage } from './lib/session.js';
 import { serveImage } from './lib/images.js';
 import { e, layout } from './lib/html.js';
+import { LEGAL_PATHS, consentMarkup, hasConsent } from './lib/consent.js';
 import auth from './routes/auth.js';
+import legal from './routes/legal.js';
 import browse from './routes/browse.js';
 import seller from './routes/seller.js';
 import profile from './routes/profile.js';
@@ -19,6 +21,28 @@ app.use('*', async (c, next) => {
   await next();
   c.header('X-Content-Type-Options', 'nosniff');
   c.header('Referrer-Policy', 'strict-origin-when-cross-origin');
+
+  // Every HTML page carries the first-visit privacy/terms/cookie notice until
+  // the visitor presses "I understand". The legal pages are served without it,
+  // so the links inside the notice are readable before accepting.
+  const response = c.res;
+  const contentType = response.headers.get('content-type') ?? '';
+  const { pathname, search } = new URL(c.req.url);
+  const needsNotice =
+    c.req.method === 'GET' &&
+    contentType.includes('text/html') &&
+    !hasConsent(c) &&
+    !LEGAL_PATHS.includes(pathname);
+
+  if (needsNotice) {
+    const html = await response.text();
+    const headers = new Headers(response.headers);
+    headers.delete('content-length');
+    c.res = new Response(
+      html.replace('</body>', `${consentMarkup(pathname + search)}</body>`),
+      { status: response.status, headers },
+    );
+  }
 });
 
 app.get('/', async (c) => {
@@ -39,6 +63,7 @@ app.get('/uploads/listings/:file', async (c) => {
   });
 });
 
+app.route('/', legal);
 app.route('/', auth);
 app.route('/', browse);
 app.route('/', seller);

@@ -150,6 +150,7 @@ function loginPage({
       </div>
       ${flashHtml(flashMessage)}
       ${panel}
+      <p class="login-legal">By continuing you agree to our <a href="/terms">Terms of use</a> and <a href="/privacy">Privacy policy</a>.</p>
     </section>
   </main>`,
   });
