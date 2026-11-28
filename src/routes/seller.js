@@ -16,7 +16,7 @@ import {
   timeAgo,
 } from '../lib/html.js';
 import { deleteImages, isEmptyFile, storeImages } from '../lib/images.js';
-import { deleteListingPhotos, listingPhotoKeys } from '../lib/listing-photos.js';
+import { deleteListingPhotos, listingImageKeys, listingPhotoKeys } from '../lib/listing-photos.js';
 import { count, db, row, rows } from '../lib/supabase.js';
 
 const seller = new Hono();
@@ -65,11 +65,17 @@ function postPage({ mode, old, errors, existingImages, csrf, listingId }) {
 ${existingImages
   .map(
     (image, index) =>
-      `              <img src="/uploads/listings/${encodeURIComponent(image)}" alt="Current listing photo ${index + 1}" loading="lazy">`,
+      `              <div class="current-listing-photo">
+                <img src="/uploads/listings/${encodeURIComponent(image)}" alt="Current listing photo ${index + 1}" loading="lazy">
+                <label class="current-photo-remove">
+                  <input type="checkbox" name="removePhoto" value="${e(image)}" />
+                  <span>Remove</span>
+                </label>
+              </div>`,
   )
   .join('\n')}
             </div>
-            <span>Current photos stay on the listing when you save.</span>
+            <span>Tick Remove to delete a photo when you save.</span>
           </div>`
     : '';
 
@@ -234,6 +240,21 @@ async function handleSave(c, user, listingId) {
     existingImages = await existingImagesFor(c.env, listing);
   }
 
+  // Photos the seller ticked for removal, matched against the photos this
+  // listing actually has so a stray value cannot touch another object.
+  const removedPhotoNames =
+    mode === 'edit'
+      ? new Set(
+          form
+            .getAll('removePhoto')
+            .filter((value) => typeof value === 'string')
+            .map((value) => String(value).split('/').pop())
+            .filter((name) => name && existingImages.includes(name)),
+        )
+      : new Set();
+  const keptImages = mode === 'edit' ? existingImages.filter((name) => !removedPhotoNames.has(name)) : [];
+  const removedImages = mode === 'edit' ? existingImages.filter((name) => removedPhotoNames.has(name)) : [];
+
   const old = {
     title: String(form.get('title') ?? '').trim(),
     category: String(form.get('category') ?? '').trim(),
@@ -265,7 +286,7 @@ async function handleSave(c, user, listingId) {
     if (active >= 20) errors.title = 'You have reached the limit of 20 active listings.';
   }
 
-  const slots = mode === 'create' ? MAX_LISTING_IMAGES : Math.max(0, MAX_LISTING_IMAGES - existingImages.length);
+  const slots = mode === 'create' ? MAX_LISTING_IMAGES : Math.max(0, MAX_LISTING_IMAGES - keptImages.length);
   const files = form.getAll('images').filter((file) => !isEmptyFile(file));
   let newKeys = [];
 
@@ -319,14 +340,9 @@ async function handleSave(c, user, listingId) {
         );
       }
     } else {
-      let primary = listing.image_path;
-      let nextSortOrder = existingImages.length + 1;
-      const extras = [...newKeys];
-
-      if (!existingImages.length && extras.length) {
-        primary = extras.shift();
-        nextSortOrder = 2;
-      }
+      // The first photo the seller kept becomes the cover photo.
+      const primary = keptImages.length ? `listings/${keptImages[0]}` : null;
+      const extras = [...keptImages.slice(1).map((name) => `listings/${name}`), ...newKeys];
 
       await rows(
         db(c.env)
@@ -347,6 +363,12 @@ async function handleSave(c, user, listingId) {
         'update listing',
       );
 
+      // Rewrite the whole photo list: sort_order stays a compact 2..5 range.
+      await rows(
+        db(c.env).from('listing_extra_images').delete().eq('listing_id', listingId).select('id'),
+        'clear listing photos',
+      );
+
       if (extras.length) {
         await rows(
           db(c.env)
@@ -355,13 +377,15 @@ async function handleSave(c, user, listingId) {
               extras.map((key, index) => ({
                 listing_id: listingId,
                 image_path: key,
-                sort_order: nextSortOrder + index,
+                sort_order: index + 2,
               })),
             )
             .select('id'),
-          'add listing photos',
+          'save listing photos',
         );
       }
+
+      await deleteImages(c.env, listingImageKeys(removedImages));
     }
   } catch (error) {
     await deleteImages(c.env, newKeys);

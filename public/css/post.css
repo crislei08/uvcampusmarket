@@ -208,3 +208,30 @@ button, input, textarea, select {
   font-weight: 800;
   cursor: pointer;
 }
+
+/* Current photos on the edit form: each can be ticked for removal. */
+.current-listing-photo {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.post-form .current-photo-remove {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 0.74rem;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.post-form .current-photo-remove input {
+  width: 14px;
+  height: 14px;
+  margin: 0;
+  accent-color: #69e7a6;
+}
+
+.post-form .current-photo-remove:has(input:checked) {
+  color: #ff9b9b;
+}
