@@ -25,6 +25,8 @@ create table if not exists public.users (
   program text not null,
   bio text,
   contact text,
+  reach_contact text
+    constraint users_reach_contact_length_check check (reach_contact is null or char_length(reach_contact) <= 150),
   email text,
   password_hash text not null,
   student_id_path text,

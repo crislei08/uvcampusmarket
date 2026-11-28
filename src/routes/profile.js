@@ -82,7 +82,7 @@ async function handleProfilePost(c, user, profileRow) {
   const profileUrl = isOwnProfile ? '/profile' : `/profile/${Number(profileRow.id)}`;
   const action = typeof form.get('action') === 'string' ? form.get('action') : '';
 
-  const ownActions = ['upload', 'remove', 'save_bio', 'save_email', 'change_password'];
+  const ownActions = ['upload', 'remove', 'save_bio', 'save_contact', 'save_email', 'change_password'];
   if (ownActions.includes(action) && !isOwnProfile) {
     return c.text('You cannot edit another member profile.', 403);
   }
@@ -145,6 +145,28 @@ async function handleProfilePost(c, user, profileRow) {
         'save bio',
       );
       flash(c, 'Your bio has been updated.', 'success');
+    }
+  } else if (action === 'save_contact') {
+    // Free text the member chooses to publish, so other members can reach them.
+    const reachContact = String(form.get('reach_contact') ?? '').trim().replace(/\s+/g, ' ');
+    if (reachContact.length > 150) {
+      flash(c, 'Keep your contact details to 150 characters or fewer.');
+    } else {
+      await rows(
+        db(c.env)
+          .from('users')
+          .update({ reach_contact: reachContact === '' ? null : reachContact })
+          .eq('id', Number(profileRow.id))
+          .select('id'),
+        'save contact details',
+      );
+      flash(
+        c,
+        reachContact === ''
+          ? 'Your contact details have been removed.'
+          : 'Your contact details have been updated.',
+        'success',
+      );
     }
   } else if (action === 'save_email') {
     const email = String(form.get('email') ?? '').trim().toLowerCase();
@@ -419,6 +441,18 @@ ${profileImage
           </form>
         </section>
         <section class="dialog-section">
+          <h3>Where to reach me</h3>
+          <p>Shown to signed-in members on your profile, so buyers know how to contact you. Use Messenger, a phone number, or an email you are happy to share.</p>
+          <form class="contact-form" method="post" action="/profile">
+            ${csrf}
+            <input type="hidden" name="action" value="save_contact">
+            <label for="profile-contact">Contact details</label>
+            <input id="profile-contact" name="reach_contact" type="text" maxlength="150" placeholder="FB: Juan Dela Cruz · 0917 000 0000" value="${e(profileRow.reach_contact ?? '')}">
+            <span class="bio-character-limit">Up to 150 characters. Leave it empty and save to hide it.</span>
+            <button class="profile-photo-submit" type="submit">Save contact details</button>
+          </form>
+        </section>
+        <section class="dialog-section">
           <h3>Password recovery email</h3>
           <p>${
             profileRow.email
@@ -515,9 +549,18 @@ ${isOwnProfile ? `        <div class="student-id">UV ID: ${e(profileRow.student_
       <h2>About</h2>
 ${String(profileRow.bio ?? '').trim() !== ''
   ? `      <p>${nl2br(profileRow.bio)}</p>`
-  : isOwnProfile
+        : isOwnProfile
     ? '      <button class="add-bio-button" type="button" data-dialog-open="profile-edit-dialog">Add a short bio</button>'
     : '      <p class="empty-note">No bio added yet.</p>'}
+    </section>
+
+    <section class="profile-contact-panel">
+      <h2>Where to reach me</h2>
+${String(profileRow.reach_contact ?? '').trim() !== ''
+  ? `      <p>${nl2br(profileRow.reach_contact)}</p>`
+  : isOwnProfile
+    ? '      <button class="add-bio-button" type="button" data-dialog-open="profile-edit-dialog">Add contact details</button>'
+    : '      <p class="empty-note">This member has not added contact details yet.</p>'}
     </section>
 
 ${editDialog}
@@ -597,7 +640,7 @@ async function loadProfileRow(c, user, id) {
   return row(
     db(c.env)
       .from('users')
-      .select('id,full_name,student_no,program,email,bio,profile_image_path,status,role,is_disabled,created_at')
+      .select('id,full_name,student_no,program,email,reach_contact,bio,profile_image_path,status,role,is_disabled,created_at')
       .eq('id', id)
       .limit(1),
     'load profile',

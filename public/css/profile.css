@@ -130,6 +130,7 @@ button {
 }
 
 .profile-bio-panel,
+.profile-contact-panel,
 .community-feedback {
   margin-top: 16px;
   padding: 18px;
@@ -139,12 +140,14 @@ button {
 }
 
 .profile-bio-panel h2,
+.profile-contact-panel h2,
 .community-feedback h2 {
   margin: 0;
   font-size: 1rem;
 }
 
-.profile-bio-panel p {
+.profile-bio-panel p,
+.profile-contact-panel p {
   margin: 8px 0 0;
   color: var(--soft);
   line-height: 1.55;
@@ -724,19 +727,22 @@ button {
   line-height: 1;
 }
 
-/* Password recovery email editor inside the profile dialog */
-.recovery-email-form {
+/* Password recovery email and contact editors inside the profile dialog */
+.recovery-email-form,
+.contact-form {
   display: grid;
   gap: 8px;
   margin-top: 12px;
 }
 
-.recovery-email-form label {
+.recovery-email-form label,
+.contact-form label {
   font-size: 0.85rem;
   font-weight: 600;
 }
 
-.recovery-email-form input {
+.recovery-email-form input,
+.contact-form input {
   padding: 10px 12px;
   border: 1px solid rgba(21, 21, 21, 0.18);
   border-radius: 10px;
@@ -744,6 +750,7 @@ button {
   font-size: 0.92rem;
 }
 
-.recovery-email-form .bio-character-limit {
+.recovery-email-form .bio-character-limit,
+.contact-form .bio-character-limit {
   margin-top: 0;
 }
