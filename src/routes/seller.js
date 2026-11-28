@@ -1,0 +1,506 @@
+// Create/edit listings and the seller dashboard (ported from post.php and
+// mylisting.php).
+import { Hono } from 'hono';
+import { currentUser, csrfField, flash, memberGuard, takeFlash, verifyCsrf } from '../lib/session.js';
+import {
+  CATEGORIES,
+  CONTACT_METHODS,
+  MAX_LISTING_IMAGES,
+  bottomNav,
+  e,
+  flashHtml,
+  fieldError,
+  layout,
+  peso,
+  photoStyle,
+  timeAgo,
+} from '../lib/html.js';
+import { deleteImages, isEmptyFile, storeImages } from '../lib/images.js';
+
+const seller = new Hono();
+
+function priceIsValid(value) {
+  if (value === '' || !/^\d+(\.\d{1,2})?$/.test(value)) return false;
+  const amount = Number(value);
+  return Number.isFinite(amount) && amount >= 0 && amount <= 9_999_999;
+}
+
+async function existingImagesFor(db, listing) {
+  const names = [];
+  const primary = String(listing.image_path ?? '').split('/').pop();
+  if (primary) names.push(primary);
+
+  const { results } = await db
+    .prepare('SELECT image_path FROM listing_extra_images WHERE listing_id = ? ORDER BY sort_order ASC, id ASC')
+    .bind(listing.id)
+    .all();
+
+  for (const row of results) {
+    const name = String(row.image_path ?? '').split('/').pop();
+    if (name && !names.includes(name)) names.push(name);
+  }
+  return names;
+}
+
+function postPage({ mode, old, errors, existingImages, csrf, listingId }) {
+  const imageSlotsRemaining = Math.max(0, MAX_LISTING_IMAGES - existingImages.length);
+  const photoPrompt = mode === 'edit'
+    ? imageSlotsRemaining > 0
+      ? `Add up to ${imageSlotsRemaining} more photos`
+      : 'All listing photo slots are in use'
+    : `Add up to ${MAX_LISTING_IMAGES} product photos`;
+  const formAction = mode === 'edit' ? `/post/${Number(listingId)}` : '/post';
+
+  const currentPhotos = mode === 'edit' && existingImages.length
+    ? `          <div class="current-listing-photos">
+            <p>Current photos (${existingImages.length})</p>
+            <div class="current-listing-photo-grid">
+${existingImages
+  .map(
+    (image, index) =>
+      `              <img src="/uploads/listings/${encodeURIComponent(image)}" alt="Current listing photo ${index + 1}" loading="lazy">`,
+  )
+  .join('\n')}
+            </div>
+            <span>Current photos stay on the listing when you save.</span>
+          </div>`
+    : '';
+
+  return layout({
+    title: mode === 'edit' ? 'Edit listing' : 'Post a listing',
+    bodyPage: 'post',
+    pageCss: ['post'],
+    content: `  <main class="post-shell">
+    <button class="back-btn" type="button" data-route="${mode === 'edit' ? '/my-listings' : '/home'}" aria-label="Go back">←</button>
+
+    <header class="page-header">
+      <p class="eyebrow">${mode === 'edit' ? 'Manage your item' : 'Sell to your campus'}</p>
+      <h1>${mode === 'edit' ? 'Edit listing' : 'Post a listing'}</h1>
+    </header>
+
+    <form class="post-form" method="post" action="${e(formAction)}" enctype="multipart/form-data" novalidate>
+      ${csrf}
+      ${fieldError(errors, 'form')}
+      <div>
+        <label class="upload-box">
+          <input type="file" name="images" accept="image/png,image/jpeg,image/webp" multiple data-max-files="${mode === 'edit' ? imageSlotsRemaining : MAX_LISTING_IMAGES}"${mode === 'edit' && imageSlotsRemaining === 0 ? ' disabled' : ''} />
+          <span class="upload-icon">+</span>
+          <span class="upload-text" data-default-text="${e(photoPrompt)}" aria-live="polite">${e(photoPrompt)}</span>
+          <span class="upload-sub">JPG, PNG or WebP · up to 5 MB each</span>
+        </label>
+        ${fieldError(errors, 'image')}
+${currentPhotos}
+      </div>
+
+      <label><span>Listing title</span>
+        <input type="text" name="title" maxlength="100" placeholder="What are you selling?" value="${e(old.title)}" />
+        ${fieldError(errors, 'title')}
+      </label>
+
+      <label><span>Category</span>
+        <select name="category">
+          <option value="">Choose a category</option>
+${Object.entries(CATEGORIES)
+  .map(
+    ([key, label]) =>
+      `          <option value="${e(key)}"${old.category === key ? ' selected' : ''}>${e(label)}</option>`,
+  )
+  .join('\n')}
+        </select>
+        ${fieldError(errors, 'category')}
+      </label>
+
+      <label><span>Price</span>
+        <div class="price-wrap">
+          <span class="currency">₱</span>
+          <input type="number" name="price" min="0" step="0.01" placeholder="0" value="${e(old.price)}" />
+        </div>
+        ${fieldError(errors, 'price')}
+      </label>
+
+      <label><span>Description</span>
+        <textarea name="description" rows="4" maxlength="1000" placeholder="Condition, what’s included, and where to meet">${e(old.description)}</textarea>
+        ${fieldError(errors, 'description')}
+      </label>
+
+      <label><span>Contact method</span>
+        <select name="contact_method">
+          <option value="">Choose a contact method</option>
+${CONTACT_METHODS.map(
+  (method) => `          <option value="${e(method)}"${old.contact_method === method ? ' selected' : ''}>${e(method)}</option>`,
+).join('\n')}
+        </select>
+        ${fieldError(errors, 'contact_method')}
+      </label>
+
+      <label><span>Contact details</span>
+        <input type="text" name="contact_details" maxlength="150" placeholder="your contact info" value="${e(old.contact_details)}" />
+        ${fieldError(errors, 'contact_details')}
+      </label>
+
+      <button class="submit-btn" type="submit">${mode === 'edit' ? 'Save changes' : 'Post listing'}</button>
+    </form>
+  </main>`,
+  });
+}
+
+seller.get('/post', async (c) => {
+  const user = await currentUser(c);
+  const guard = await memberGuard(c, user);
+  if (guard) return guard;
+
+  return c.html(
+    postPage({
+      mode: 'create',
+      old: { title: '', category: '', price: '', description: '', contact_method: '', contact_details: '' },
+      errors: {},
+      existingImages: [],
+      csrf: await csrfField(c),
+      listingId: null,
+    }),
+  );
+});
+
+seller.get('/post/:id', async (c) => {
+  const user = await currentUser(c);
+  const guard = await memberGuard(c, user);
+  if (guard) return guard;
+
+  const id = Number.parseInt(c.req.param('id'), 10);
+  if (!Number.isInteger(id) || id < 1) return c.text('Listing not found.', 404);
+
+  const listing = await c.env.DB.prepare(
+    `SELECT id, title, category, price, description, contact_method, contact_details, image_path, status
+       FROM listings WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')`,
+  )
+    .bind(id, Number(user.id))
+    .first();
+
+  if (!listing) return c.text('Listing not found.', 404);
+
+  return c.html(
+    postPage({
+      mode: 'edit',
+      old: {
+        title: String(listing.title ?? ''),
+        category: String(listing.category ?? ''),
+        price: String(listing.price ?? ''),
+        description: String(listing.description ?? ''),
+        contact_method: String(listing.contact_method ?? ''),
+        contact_details: String(listing.contact_details ?? ''),
+      },
+      errors: {},
+      existingImages: await existingImagesFor(c.env.DB, listing),
+      csrf: await csrfField(c),
+      listingId: id,
+    }),
+  );
+});
+
+async function handleSave(c, user, listingId) {
+  const form = await c.req.formData();
+  if (!(await verifyCsrf(c, form.get('csrf')))) {
+    return c.text('Your session expired. Go back, refresh the page and try again.', 419);
+  }
+
+  const mode = listingId === null ? 'create' : 'edit';
+  let listing = null;
+  let existingImages = [];
+
+  if (listingId !== null) {
+    listing = await c.env.DB.prepare(
+      `SELECT id, image_path FROM listings
+        WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')`,
+    )
+      .bind(listingId, Number(user.id))
+      .first();
+
+    if (!listing) return c.text('Listing not found.', 404);
+    existingImages = await existingImagesFor(c.env.DB, listing);
+  }
+
+  const old = {
+    title: String(form.get('title') ?? '').trim(),
+    category: String(form.get('category') ?? '').trim(),
+    price: String(form.get('price') ?? '').trim(),
+    description: String(form.get('description') ?? '').trim(),
+    contact_method: String(form.get('contact_method') ?? '').trim(),
+    contact_details: String(form.get('contact_details') ?? '').trim(),
+  };
+  const errors = {};
+
+  if (old.title.length < 3 || old.title.length > 100) errors.title = 'Title must be 3–100 characters.';
+  if (!CATEGORIES[old.category]) errors.category = 'Choose a category.';
+  if (!priceIsValid(old.price)) errors.price = 'Enter a valid price.';
+  if (old.description.length > 1000) errors.description = 'Description is too long (max 1000 characters).';
+  if (!CONTACT_METHODS.includes(old.contact_method)) errors.contact_method = 'Choose a contact method.';
+  if (old.contact_details === '' || old.contact_details.length > 150) {
+    errors.contact_details = 'Enter your contact details.';
+  }
+
+  if (mode === 'create') {
+    const active = await c.env.DB.prepare(
+      "SELECT COUNT(*) AS total FROM listings WHERE seller_id = ? AND status = 'available'",
+    )
+      .bind(Number(user.id))
+      .first();
+    if (Number(active?.total ?? 0) >= 20) errors.title = 'You have reached the limit of 20 active listings.';
+  }
+
+  const slots = mode === 'create' ? MAX_LISTING_IMAGES : Math.max(0, MAX_LISTING_IMAGES - existingImages.length);
+  const files = form.getAll('images').filter((file) => !isEmptyFile(file));
+  let newKeys = [];
+
+  if (Object.keys(errors).length === 0) {
+    const stored = await storeImages(c.env, files, 'listings', slots);
+    if (stored.error) errors.image = stored.error;
+    else newKeys = stored.keys;
+  }
+
+  if (Object.keys(errors).length > 0) {
+    await deleteImages(c.env, newKeys);
+    return c.html(
+      postPage({
+        mode,
+        old,
+        errors,
+        existingImages,
+        csrf: await csrfField(c),
+        listingId,
+      }),
+    );
+  }
+
+  try {
+    if (mode === 'create') {
+      const primary = newKeys[0] ?? null;
+      const extras = newKeys.slice(1);
+      const statements = [
+        c.env.DB.prepare(
+          `INSERT INTO listings (seller_id, title, category, price, description, contact_method, contact_details, image_path)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        ).bind(
+          Number(user.id),
+          old.title,
+          old.category,
+          Number(old.price),
+          old.description || null,
+          old.contact_method,
+          old.contact_details,
+          primary,
+        ),
+      ];
+
+      const inserted = await c.env.DB.batch(statements);
+      const id = Number(inserted[0].meta.last_row_id);
+
+      if (extras.length) {
+        await c.env.DB.batch(
+          extras.map((key, index) =>
+            c.env.DB.prepare(
+              'INSERT INTO listing_extra_images (listing_id, image_path, sort_order) VALUES (?, ?, ?)',
+            ).bind(id, key, index + 2),
+          ),
+        );
+      }
+    } else {
+      let primary = listing.image_path;
+      let nextSortOrder = existingImages.length + 1;
+      const extras = [...newKeys];
+
+      if (!existingImages.length && extras.length) {
+        primary = extras.shift();
+        nextSortOrder = 2;
+      }
+
+      await c.env.DB.prepare(
+        `UPDATE listings
+            SET title = ?, category = ?, price = ?, description = ?, contact_method = ?, contact_details = ?, image_path = ?
+          WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')`,
+      )
+        .bind(
+          old.title,
+          old.category,
+          Number(old.price),
+          old.description || null,
+          old.contact_method,
+          old.contact_details,
+          primary,
+          listingId,
+          Number(user.id),
+        )
+        .run();
+
+      if (extras.length) {
+        await c.env.DB.batch(
+          extras.map((key, index) =>
+            c.env.DB.prepare(
+              'INSERT INTO listing_extra_images (listing_id, image_path, sort_order) VALUES (?, ?, ?)',
+            ).bind(listingId, key, nextSortOrder + index),
+          ),
+        );
+      }
+    }
+  } catch (error) {
+    await deleteImages(c.env, newKeys);
+    console.error('Listing save failed.', error);
+    errors.form = 'Could not save your listing. Please try again.';
+    return c.html(
+      postPage({ mode, old, errors, existingImages, csrf: await csrfField(c), listingId }),
+    );
+  }
+
+  flash(c, mode === 'create' ? 'Your listing is live.' : 'Your listing has been updated.', 'success');
+  return c.redirect('/my-listings');
+}
+
+seller.post('/post', async (c) => {
+  const user = await currentUser(c);
+  const guard = await memberGuard(c, user);
+  if (guard) return guard;
+  return handleSave(c, user, null);
+});
+
+seller.post('/post/:id', async (c) => {
+  const user = await currentUser(c);
+  const guard = await memberGuard(c, user);
+  if (guard) return guard;
+
+  const id = Number.parseInt(c.req.param('id'), 10);
+  if (!Number.isInteger(id) || id < 1) return c.text('Listing not found.', 404);
+  return handleSave(c, user, id);
+});
+
+seller.get('/my-listings', async (c) => {
+  const user = await currentUser(c);
+  const guard = await memberGuard(c, user);
+  if (guard) return guard;
+
+  const { results: mine } = await c.env.DB.prepare(
+    "SELECT id, title, price, status, image_path, created_at FROM listings WHERE seller_id = ? AND status <> 'removed' ORDER BY created_at DESC",
+  )
+    .bind(Number(user.id))
+    .all();
+
+  const csrf = await csrfField(c);
+  const list = mine.length
+    ? `    <section class="my-list">
+${mine
+  .map(
+    (item) => `      <article class="my-item">
+        <div class="my-thumb"${photoStyle(item.image_path)}></div>
+        <div class="my-copy">
+          <a href="/listing/${Number(item.id)}?from=my-listings">${e(item.title)}</a>
+          <p>${e(peso(item.price))} · ${e(item.status.charAt(0).toUpperCase() + item.status.slice(1))} · ${e(timeAgo(item.created_at))}</p>
+        </div>
+        <form class="my-actions" method="post" action="/my-listings">
+          ${csrf}
+          <input type="hidden" name="id" value="${Number(item.id)}">
+          <a class="edit-listing" href="/post/${Number(item.id)}">Edit</a>
+${item.status === 'available'
+  ? '          <button type="submit" name="action" value="sold">Mark sold</button>'
+  : '          <button type="submit" name="action" value="available">Mark unsold</button>'}
+          <button type="submit" name="action" value="delete" class="danger" onclick="return confirm('Delete this listing?')">Delete</button>
+        </form>
+      </article>`,
+  )
+  .join('\n')}
+    </section>`
+    : `    <section class="empty-state">
+      <div class="empty-icon"><span>▣</span></div>
+      <h2>Your listings will appear here</h2>
+      <p>Share something useful with another UV student.</p>
+    </section>`;
+
+  return c.html(
+    layout({
+      title: 'My listings',
+      bodyPage: 'my-listings',
+      pageCss: ['mylisting'],
+      content: `  <main class="page-shell">
+    <header class="page-header">
+      <p class="eyebrow">Your account</p>
+      <h1>My listings</h1>
+      <div class="total-badge">${mine.length} total</div>
+    </header>
+
+    ${flashHtml(takeFlash(c))}
+
+${list}
+
+${bottomNav('/my-listings')}
+  </main>`,
+    }),
+  );
+});
+
+seller.post('/my-listings', async (c) => {
+  const user = await currentUser(c);
+  const guard = await memberGuard(c, user);
+  if (guard) return guard;
+
+  const body = await c.req.parseBody();
+  if (!(await verifyCsrf(c, body.csrf))) {
+    return c.text('Your session expired. Go back, refresh the page and try again.', 419);
+  }
+
+  const id = Number(body.id ?? 0);
+  const action = typeof body.action === 'string' ? body.action : '';
+
+  if (action === 'available' || action === 'sold') {
+    const update = await c.env.DB.prepare(
+      "UPDATE listings SET status = ? WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')",
+    )
+      .bind(action, id, Number(user.id))
+      .run();
+
+    if (Number(update.meta?.changes ?? 0) > 0) {
+      flash(
+        c,
+        action === 'sold' ? 'Marked as sold.' : 'Marked as unsold and returned to the dashboard.',
+        'success',
+      );
+    } else {
+      const current = await c.env.DB.prepare(
+        "SELECT status FROM listings WHERE id = ? AND seller_id = ? AND status IN ('available', 'sold')",
+      )
+        .bind(id, Number(user.id))
+        .first();
+
+      flash(
+        c,
+        current?.status === action ? 'This listing already has that status.' : 'Could not update this listing status.',
+        current?.status === action ? 'success' : 'error',
+      );
+    }
+  } else if (action === 'delete') {
+    const listing = await c.env.DB.prepare('SELECT image_path FROM listings WHERE id = ? AND seller_id = ?')
+      .bind(id, Number(user.id))
+      .first();
+
+    if (listing) {
+      const { results: extra } = await c.env.DB.prepare(
+        'SELECT image_path FROM listing_extra_images WHERE listing_id = ?',
+      )
+        .bind(id)
+        .all();
+
+      const keys = [...extra.map((row) => row.image_path), listing.image_path]
+        .filter(Boolean)
+        .map((path) => (String(path).includes('/') ? String(path) : `listings/${String(path).split('/').pop()}`));
+
+      const removed = await c.env.DB.prepare('DELETE FROM listings WHERE id = ? AND seller_id = ?')
+        .bind(id, Number(user.id))
+        .run();
+
+      if (Number(removed.meta?.changes ?? 0) > 0) {
+        await deleteImages(c.env, keys);
+        flash(c, 'Listing deleted.', 'success');
+      }
+    }
+  }
+
+  return c.redirect('/my-listings');
+});
+
+export default seller;

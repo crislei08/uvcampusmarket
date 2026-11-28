@@ -1,105 +1,109 @@
-# UV CampusMarket (PHP + MySQL)
+# UV CampusMarket (Freebuff / Cloudflare Workers + D1 + R2)
 
-1. Install XAMPP (PHP 8.0+). Start Apache and MySQL.
-2. Copy this folder to `C:\xampp\htdocs\uvcampusmarket`.
-3. In phpMyAdmin, open the `uv-campusmarket` database and run `schema_mysql.sql`.
-4. Check `config.php` (defaults match XAMPP: user `root`, empty password).
-5. Open http://localhost/uvcampusmarket/ and register an account.
-6. Make yourself admin in phpMyAdmin (SQL tab):
-   `UPDATE users SET role='admin', status='approved' WHERE student_no='YOUR-STUDENT-NO';`
-7. Sign in. Admins land on the admin panel and approve new students there.
+The original XAMPP app (PHP 8.2 + MySQL) has been converted to run on Freebuff's
+built-in cloud database. Every page and backend action now lives in one Worker:
+server-rendered HTML, D1 (SQLite) for data and R2 for uploaded images.
 
-Sellers can edit their available or sold listings from **My listings**. Mark a listing sold to hide it from the student dashboard, or mark it unsold to make it available there again. Existing photos are kept when editing; new photos can be added up to the five-photo limit.
+The untouched PHP sources are kept in `legacy/` for reference only; nothing in
+that folder is served or executed.
 
-For an existing database that has not yet been updated with student account controls, run this in phpMyAdmin:
-```sql
-ALTER TABLE users ADD COLUMN is_disabled TINYINT(1) NOT NULL DEFAULT 0 AFTER status;
-ALTER TABLE admin_actions MODIFY action ENUM('approve_user','reject_user','disable_user','enable_user','reset_password','flag_listing','unflag_listing','remove_listing') NOT NULL;
-```
-The admin panel's Students tab can then disable or re-enable student accounts and generate single-use password reset links for enabled students. Verify the student's identity before sharing a link, and send it privately. Disabled students cannot sign in, continue an existing session, or have their listings shown to other students.
+## Stack
 
-If student account controls are already installed in an existing database, run this action-enum update if it has not already been applied:
-```sql
-ALTER TABLE admin_actions MODIFY action ENUM('approve_user','reject_user','disable_user','enable_user','reset_password','flag_listing','unflag_listing','remove_listing') NOT NULL;
-```
+| Concern | Before (XAMPP) | Now |
+| --- | --- | --- |
+| Pages | `*.php` files | Hono routes in `src/routes/*` |
+| Database | MySQL / phpMyAdmin | D1 (`env.DB`) |
+| Schema + sample rows | `uv-campusmarket.sql` | `db/schema.sql`, `db/seed.sql` |
+| Sessions | PHP `session_start()` | HMAC-signed cookie (`SESSION_SECRET`) |
+| Passwords | `password_hash()` (bcrypt) | PBKDF2-SHA256 via WebCrypto (`pbkdf2$…`) |
+| Uploads | `uploads/`, `storage/` folders | R2 bucket (`env.FILES`) |
+| CSS / JS / logo | `css/`, `app.js`, `img/` | `public/` static assets |
 
-For an existing database, add the profile photo column if it is not already present:
-```sql
-ALTER TABLE users ADD COLUMN profile_image_path VARCHAR(255) DEFAULT NULL AFTER student_id_path;
-```
+## Routes
 
-For an existing database, add profile bios and community feedback:
-```sql
-ALTER TABLE users ADD COLUMN bio VARCHAR(500) DEFAULT NULL AFTER program;
+| Old page | New route |
+| --- | --- |
+| `index.php` | `/` (redirects by account state) |
+| `login.php` (`?mode=login\|forgot\|reset`) | `/login?mode=…` |
+| `register.php` | `/register` |
+| `pending.php` | `/pending` |
+| `home.php` | `/home` |
+| `detail.php?id=N` | `/listing/N` |
+| `post.php`, `post.php?id=N` | `/post`, `/post/N` |
+| `mylisting.php` | `/my-listings` |
+| `profile.php`, `profile.php?id=N` | `/profile`, `/profile/N` |
+| `profile.php?avatar=N` | `/profile/avatar/N` |
+| `admin.php?view=…` | `/admin?view=queue\|dashboard\|students` |
+| `id_image.php?id=N` | `/admin/id-image/N` (admin only) |
+| `uploads/listings/<file>` | `/uploads/listings/<file>` (signed-in members) |
+| `logout.php` | `POST /logout` |
 
-CREATE TABLE IF NOT EXISTS user_reviews (
-  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  target_user_id INT UNSIGNED NOT NULL,
-  reviewer_id INT UNSIGNED NOT NULL,
-  rating TINYINT UNSIGNED NOT NULL,
-  comment_text VARCHAR(600) NOT NULL DEFAULT '',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_user_reviews_target_reviewer (target_user_id, reviewer_id),
-  KEY idx_user_reviews_reviewer (reviewer_id),
-  CONSTRAINT chk_user_reviews_rating CHECK (rating BETWEEN 1 AND 5),
-  CONSTRAINT fk_user_reviews_target FOREIGN KEY (target_user_id) REFERENCES users (id) ON DELETE CASCADE,
-  CONSTRAINT fk_user_reviews_reviewer FOREIGN KEY (reviewer_id) REFERENCES users (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+All form posts keep the same field names as the PHP version, so the validation
+rules, messages, review upserts, five-photo limit and admin actions behave the
+same. CSRF protection is still per-session and every write is checked.
 
-CREATE TABLE IF NOT EXISTS listing_reviews (
-  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  listing_id INT UNSIGNED NOT NULL,
-  reviewer_id INT UNSIGNED NOT NULL,
-  rating TINYINT UNSIGNED NOT NULL,
-  comment_text VARCHAR(600) NOT NULL DEFAULT '',
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_listing_reviews_listing_reviewer (listing_id, reviewer_id),
-  KEY idx_listing_reviews_reviewer (reviewer_id),
-  CONSTRAINT chk_listing_reviews_rating CHECK (rating BETWEEN 1 AND 5),
-  CONSTRAINT fk_listing_reviews_listing FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE CASCADE,
-  CONSTRAINT fk_listing_reviews_reviewer FOREIGN KEY (reviewer_id) REFERENCES users (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-```
-Members may leave one editable review per other member or listing. Feedback is visible to signed-in members and is not marked as a verified transaction.
+## Database
 
-For an existing database, create the additional listing photo table:
-```sql
-CREATE TABLE IF NOT EXISTS listing_extra_images (
-  id INT UNSIGNED NOT NULL AUTO_INCREMENT,
-  listing_id INT UNSIGNED NOT NULL,
-  image_path VARCHAR(255) NOT NULL,
-  sort_order TINYINT UNSIGNED NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (id),
-  UNIQUE KEY uq_listing_extra_images_order (listing_id, sort_order),
-  CONSTRAINT chk_listing_extra_images_order CHECK (sort_order BETWEEN 2 AND 5),
-  CONSTRAINT fk_listing_extra_images_listing FOREIGN KEY (listing_id) REFERENCES listings (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-```
-The existing `listings.image_path` remains the first photo; this table stores photos 2–5. Existing single-photo listings need no data migration.
+The schema is applied automatically on the first request in a new environment
+(`src/lib/sql.js`), and the sample rows from the dump are inserted when `users`
+is empty. MySQL types were mapped as follows:
 
-For an existing database, create the password reset table if it is not already present:
-```sql
-CREATE TABLE IF NOT EXISTS password_resets (
-  user_id INT UNSIGNED NOT NULL,
-  token_hash CHAR(64) NOT NULL,
-  expires_at DATETIME NOT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  PRIMARY KEY (user_id),
-  UNIQUE KEY uq_password_resets_token_hash (token_hash),
-  KEY idx_password_resets_expires_at (expires_at),
-  CONSTRAINT fk_password_resets_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+* `INT UNSIGNED … AUTO_INCREMENT` → `INTEGER PRIMARY KEY AUTOINCREMENT`
+* `ENUM(...)` → `TEXT` with a `CHECK` constraint
+* `DECIMAL(10,2)` → `REAL`
+* `TIMESTAMP` → `TEXT` holding `YYYY-MM-DD HH:MM:SS` (UTC), the SQLite default
+* indexes and `ON DELETE CASCADE` foreign keys are preserved
+
+`db/schema.sql` and `db/seed.sql` are the source of truth. `npm run build` embeds
+them into `src/lib/sql.generated.js` (do not edit that file).
+
+## Seeded accounts
+
+Every sample account uses the demo password **`campusmarket`**:
+
+* `admin` — administrator
+* `143888`, `12345`, `2026-0102`, `24020223` — students
+
+Passwords were bcrypt hashes in the MySQL dump and cannot be verified in a
+Worker, so the seed uses PBKDF2 hashes of the demo password. Any users imported
+from the old database will need an admin-issued reset link.
+
+## Local development
+
+```bash
+npm install
+npm run build           # regenerate SQL module + bundle dist/index.js
+npx wrangler dev        # http://localhost:8787, local D1 + R2
 ```
 
-Password recovery emails use PHP `mail()`. Configure an outgoing mail transport in XAMPP, set `PASSWORD_RESET_FROM_EMAIL` to a sender accepted by that provider, and set `APP_URL` to the site's base URL. For ngrok, use its current HTTPS URL plus `/uvcampusmarket`. Email and admin-issued reset links expire after 30 minutes and can be used once; email requests are limited to one per account per minute. An admin can create a link in the Students tab and share it privately with a student who cannot use email recovery, after verifying the student's identity. Creating a replacement link invalidates the previous one. Users can also change their password in their own profile settings by confirming their current password. The default XAMPP PHP settings do not have a mail transport configured, so email delivery will not work until SMTP/sendmail is set up.
+Local state lives in `.wrangler/`; delete `.wrangler/state` to start from an
+empty database and re-run the automatic schema + seed import.
 
-Login, registration, reset, and profile password forms include Show/Hide controls for password fields.
+## Deployment
 
-Folders: `uploads/listings` (public product photos), `storage/ids` (private student IDs, served only to admins by `id_image.php`), and `storage/profile_photos` (member photos served to signed-in users by `profile.php`).
-Product photos, student ID images, and profile photos are limited to 5 MB per image. The local XAMPP PHP configuration allows up to 40 MB per file and POST request; other servers must set `upload_max_filesize` to at least 5 MB and `post_max_size` above 5 MB.
-Before going live: set `APP_DEBUG` to `false`, use a real DB password, and serve over HTTPS.
+`deploy.json` describes the bundle (`dist/index.js`) and `public/` assets for
+Freebuff Sites. Bindings:
+
+* `DB` — D1 database (created with `sites_add_storage`, kind `d1`)
+* `FILES` — R2 bucket (kind `r2`)
+* `ASSETS` — static assets from `public/`
+* `SESSION_SECRET` — Worker secret used to sign session cookies. Without it the
+  app falls back to a development-only value, so set it for any real deployment.
+
+## Notes and differences
+
+* **Email.** The old app used PHP `mail()` for password recovery. A Worker has no
+  mail transport, so `/login?mode=forgot` still validates the student number and
+  writes the reset link to the Worker log instead of sending mail. Admin-issued
+  reset links (Admin → Students → Create reset link) work fully and are the
+  supported path until an email provider is connected.
+* **Sample photos.** Listing and profile photos from the dump were optimised to
+  fit the static asset budget (`scripts/seed-images.mjs`). Requests for those
+  files fall back to `public/seed/…` when the object is not in R2.
+  Student ID images were deliberately **not** published as static files: they
+  live only in the private `ids/` prefix of R2 and are streamed to admins.
+  Seeded students therefore show "No ID photo" until a real ID is uploaded.
+* `MAX_IMAGE_BYTES` (5 MB), the 5-photo limit, 20 active listings per seller and
+  all review limits are unchanged.
+* Profile photos and listing photos are only served to signed-in members; student
+  IDs only to admins.

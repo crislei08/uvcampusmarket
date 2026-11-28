@@ -1,0 +1,23 @@
+{
+  "name": "uv-campusmarket",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "UV CampusMarket - student marketplace on Cloudflare Workers, D1 and R2",
+  "scripts": {
+    "build": "node scripts/gen-sql.mjs && node scripts/build.mjs",
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "db:migrate": "node scripts/db-migrate.mjs"
+  },
+  "dependencies": {
+    "hono": "^4.6.0",
+    "pg": "8.23.1"
+  },
+  "devDependencies": {
+    "@types/pg": "8.20.0",
+    "esbuild": "^0.24.0",
+    "sharp": "^0.33.5",
+    "wrangler": "^4.0.0"
+  }
+}
