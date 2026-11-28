@@ -374,8 +374,10 @@ ${Object.entries(STUDENT_FILTERS)
       </nav>
 ${notice?.url
   ? `      <section class="reset-link-notice" aria-labelledby="reset-link-title">
-        <h2 id="reset-link-title">${notice.emailed ? 'Reset email sent' : 'Password reset link ready'}</h2>
-        <p>For ${e(notice.name ?? 'the student')} (ID ${e(notice.student_no ?? '')}). ${
+        <h2 id="reset-link-title">${notice.emailed ? 'Reset email sent' : 'Password reset link ready'}${
+          notice.name ? ` for ${e(notice.name)}` : ''
+        }</h2>
+        <p>Student ID ${e(notice.student_no ?? 'not recorded')}. ${
           notice.emailed
             ? `A 6-digit code and this link were emailed to ${e(notice.email)}.`
             : notice.email
@@ -383,7 +385,7 @@ ${notice?.url
               : 'This student has no email on file, so copy it and send it manually.'
         } It expires in ${Number(notice.minutes ?? 30)} minutes and works once.</p>
         <div class="reset-link-copy-row">
-          <input type="text" value="${e(notice.url)}" readonly aria-label="Single-use password reset link" autocomplete="off" spellcheck="false">
+          <input type="text" value="${e(notice.url)}" readonly aria-label="Single-use password reset link for ${e(notice.name ?? 'the student')}" autocomplete="off" spellcheck="false">
           <button type="button" class="copy-reset-link" data-copy="${e(notice.url)}" aria-live="polite">Copy link</button>
         </div>
 ${notice.code
@@ -391,6 +393,9 @@ ${notice.code
           <button type="button" class="copy-reset-link" data-copy="${e(notice.code)}" aria-live="polite">Copy code</button></p>
 `
   : ''}        <p class="reset-link-help">If automatic copying does not work, select the link above and copy it manually.</p>
+        <div class="reset-link-actions">
+          <button type="button" class="reset-link-done" data-dismiss-reset-link>Done</button>
+        </div>
       </section>
 `
   : ''}${students.length === 0 ? '      <p class="queue-empty">No student accounts yet.</p>\n' : ''}${students

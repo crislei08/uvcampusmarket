@@ -181,6 +181,17 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
+  // Admin: close the reset-link notice in place, no reload needed
+  document.querySelectorAll('[data-dismiss-reset-link]').forEach((button) => {
+    button.addEventListener('click', () => {
+      const notice = button.closest('.reset-link-notice');
+      const panel = notice ? notice.closest('.admin-panel') : null;
+      if (notice) notice.remove();
+      const next = panel ? panel.querySelector('.student-filter.active, .student-filter') : null;
+      if (next instanceof HTMLElement) next.focus();
+    });
+  });
+
   // Upload boxes: show the chosen file name
   document.querySelectorAll('.upload-box input[type="file"]').forEach((input) => {
     input.addEventListener('change', () => {

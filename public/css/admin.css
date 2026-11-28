@@ -185,6 +185,35 @@
   outline-offset: 2px;
 }
 
+.reset-link-actions {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 10px;
+}
+
+.reset-link-done {
+  min-height: 34px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  background: transparent;
+  color: var(--text);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.reset-link-done:hover {
+  border-color: rgba(46, 204, 113, 0.55);
+  color: var(--green);
+}
+
+.reset-link-done:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
 .reset-disabled-note {
   width: 100%;
   margin: 0;
