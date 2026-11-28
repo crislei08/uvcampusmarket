@@ -75,7 +75,7 @@ async function handleProfilePost(c, user, profileRow) {
   const profileUrl = isOwnProfile ? '/profile' : `/profile/${Number(profileRow.id)}`;
   const action = typeof form.get('action') === 'string' ? form.get('action') : '';
 
-  const ownActions = ['upload', 'remove', 'save_bio', 'change_password'];
+  const ownActions = ['upload', 'remove', 'save_bio', 'save_email', 'change_password'];
   if (ownActions.includes(action) && !isOwnProfile) {
     return c.text('You cannot edit another member profile.', 403);
   }
@@ -123,6 +123,34 @@ async function handleProfilePost(c, user, profileRow) {
         .bind(bio === '' ? null : bio, Number(profileRow.id))
         .run();
       flash(c, 'Your bio has been updated.', 'success');
+    }
+  } else if (action === 'save_email') {
+    const email = String(form.get('email') ?? '').trim().toLowerCase();
+
+    if (email === '') {
+      await c.env.DB.prepare('UPDATE users SET email = NULL WHERE id = ?')
+        .bind(Number(profileRow.id))
+        .run();
+      flash(c, 'Your password recovery email has been removed.', 'success');
+    } else if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) || email.length > 150) {
+      flash(c, 'Enter a valid email address, for example student@uv.edu.ph.');
+    } else {
+      const clash = await c.env.DB.prepare('SELECT id FROM users WHERE LOWER(email) = ? AND id <> ?')
+        .bind(email, Number(profileRow.id))
+        .first();
+
+      if (clash) {
+        flash(c, 'That email address is already used by another account.');
+      } else {
+        await c.env.DB.prepare('UPDATE users SET email = ? WHERE id = ?')
+          .bind(email, Number(profileRow.id))
+          .run();
+        flash(
+          c,
+          `Password recovery email saved as ${email}. You can now reset your own password from the sign-in page.`,
+          'success',
+        );
+      }
     }
   } else if (action === 'change_password') {
     const currentPassword = String(form.get('currentPassword') ?? '');
@@ -304,6 +332,22 @@ ${profileImage
           </form>
         </section>
         <section class="dialog-section">
+          <h3>Password recovery email</h3>
+          <p>${
+            profileRow.email
+              ? `A reset code is sent to ${e(profileRow.email)} when you use “Forgot password?”.`
+              : 'Add an email so you can reset your own password from the sign-in page.'
+          } Only you and the admins see it; other members never do.</p>
+          <form class="recovery-email-form" method="post" action="/profile">
+            ${csrf}
+            <input type="hidden" name="action" value="save_email">
+            <label for="profile-email">Email address</label>
+            <input id="profile-email" name="email" type="email" autocomplete="email" maxlength="150" placeholder="you@uv.edu.ph" value="${e(profileRow.email ?? '')}">
+            <span class="bio-character-limit">Leave it empty and save to remove your address.</span>
+            <button class="profile-photo-submit" type="submit">Save email</button>
+          </form>
+        </section>
+        <section class="dialog-section">
           <h3>Change password</h3>
           <p>Confirm your current password before choosing a new one.</p>
           <form class="password-change-form" method="post" action="/profile">
@@ -464,7 +508,7 @@ ${bottomNav('/profile')}
 
 async function loadProfileRow(c, user, id) {
   return c.env.DB.prepare(
-    `SELECT id, full_name, student_no, program, bio, profile_image_path, status, role, is_disabled, created_at
+    `SELECT id, full_name, student_no, program, email, bio, profile_image_path, status, role, is_disabled, created_at
        FROM users
       WHERE id = ? AND (? = 'admin' OR (is_disabled = 0 AND (status = 'approved' OR role = 'admin')))`,
   )

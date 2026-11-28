@@ -723,3 +723,27 @@ button {
   font-size: 1.2rem;
   line-height: 1;
 }
+
+/* Password recovery email editor inside the profile dialog */
+.recovery-email-form {
+  display: grid;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.recovery-email-form label {
+  font-size: 0.85rem;
+  font-weight: 600;
+}
+
+.recovery-email-form input {
+  padding: 10px 12px;
+  border: 1px solid rgba(21, 21, 21, 0.18);
+  border-radius: 10px;
+  font: inherit;
+  font-size: 0.92rem;
+}
+
+.recovery-email-form .bio-character-limit {
+  margin-top: 0;
+}

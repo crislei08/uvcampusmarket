@@ -146,9 +146,10 @@ For local testing add the same two names to `.dev.vars` (git-ignored);
 `MAIL_API_BASE` may point at a stub endpoint if you do not want to send real mail.
 
 Existing accounts get an `email` from their old `contact` value the first time
-the new schema is applied. Admin → Students shows each student's address in an
-editable field with **Save email**, so an account with no address - or a wrong
-one - can be fixed on the spot; duplicates are refused. Until an address is set,
+the new schema is applied. Students set or change their own address from
+**Profile → Edit profile → Password recovery email**; admins can do the same for
+anyone from **Admin → Students → Save email**. Duplicates are refused and the
+address is only shown to its owner and admins, never on a public member profile. Until an address is set,
 that student can only be helped with an admin-issued link.
 
 ## Notes and differences
