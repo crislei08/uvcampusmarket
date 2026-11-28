@@ -14,6 +14,8 @@ import {
   timeAgo,
 } from '../lib/html.js';
 import { serveImage } from '../lib/images.js';
+import { isMailConfigured } from '../lib/mail.js';
+import { emailReset, issueReset } from '../lib/password-resets.js';
 
 const admin = new Hono();
 const RESET_NOTICE_COOKIE = 'cm_admin_reset';
@@ -93,7 +95,7 @@ admin.post('/admin', async (c) => {
     }
   } else if (action === 'issue_password_reset') {
     const student = await c.env.DB.prepare(
-      "SELECT id, full_name, student_no FROM users WHERE id = ? AND role = 'student' AND is_disabled = 0",
+      "SELECT id, full_name, student_no, email FROM users WHERE id = ? AND role = 'student' AND is_disabled = 0",
     )
       .bind(id)
       .first();
@@ -101,26 +103,13 @@ admin.post('/admin', async (c) => {
     if (!student) {
       flash(c, 'This student account cannot receive a reset link. Check that it is enabled.');
     } else {
-      const plainToken = Array.from(crypto.getRandomValues(new Uint8Array(32)))
-        .map((byte) => byte.toString(16).padStart(2, '0'))
-        .join('');
-      const tokenHash = Array.from(
-        new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(plainToken))),
-      )
-        .map((byte) => byte.toString(16).padStart(2, '0'))
-        .join('');
+      const reset = await issueReset(c, Number(student.id));
+      await logAction(c.env.DB, adminId, 'reset_password', Number(student.id)).run();
 
-      await c.env.DB.batch([
-        c.env.DB.prepare(
-          `INSERT INTO password_resets (user_id, token_hash, expires_at)
-           VALUES (?, ?, datetime('now', '+30 minutes'))
-           ON CONFLICT (user_id) DO UPDATE SET
-             token_hash = excluded.token_hash,
-             expires_at = excluded.expires_at,
-             created_at = CURRENT_TIMESTAMP`,
-        ).bind(Number(student.id), tokenHash),
-        logAction(c.env.DB, adminId, 'reset_password', Number(student.id)),
-      ]);
+      const mailed =
+        student.email && isMailConfigured(c.env)
+          ? await emailReset(c, { user: student, ...reset })
+          : { sent: false, reason: student.email ? 'not-configured' : 'no-email' };
 
       const origin = new URL(c.req.url).origin;
       setCookie(
@@ -129,11 +118,27 @@ admin.post('/admin', async (c) => {
         JSON.stringify({
           name: student.full_name,
           student_no: student.student_no,
-          url: `${origin}/login?mode=reset&token=${plainToken}`,
+          email: student.email ?? '',
+          url: reset.url,
+          code: reset.code,
+          minutes: reset.minutes,
+          emailed: mailed.sent,
+          reason: mailed.reason ?? '',
         }),
-        { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: 120, secure: origin.startsWith('https:') },
+        { path: '/', httpOnly: true, sameSite: 'Lax', maxAge: 300, secure: origin.startsWith('https:') },
       );
-      flash(c, 'A single-use reset link has been created. Copy it and send it directly to the student.', 'success');
+
+      flash(
+        c,
+        mailed.sent
+          ? `Reset link and code emailed to ${student.email}. You can also copy the link below.`
+          : student.email
+            ? `Could not email ${student.email}${
+                mailed.reason === 'not-configured' ? ' (email delivery is not configured)' : ''
+              }. Copy the link below and send it manually.`
+            : 'This student has no email on file. Copy the link below and send it manually.',
+        mailed.sent ? 'success' : 'error',
+      );
     }
   } else if (action === 'flag' || action === 'unflag') {
     const result = await c.env.DB.prepare(
@@ -235,7 +240,8 @@ ${row.is_flagged
       </div>
     </section>`;
   } else if (view === 'students') {
-    const baseQuery = 'SELECT id, full_name, student_no, program, status, is_disabled, created_at FROM users WHERE role = \'student\'';
+    const baseQuery =
+      "SELECT id, full_name, student_no, program, email, status, is_disabled, created_at FROM users WHERE role = 'student'";
     const result =
       statusFilter === 'disabled'
         ? await c.env.DB.prepare(`${baseQuery} AND is_disabled = 1 ORDER BY created_at DESC`).all()
@@ -268,13 +274,23 @@ ${Object.entries(STUDENT_FILTERS)
       </nav>
 ${notice?.url
   ? `      <section class="reset-link-notice" aria-labelledby="reset-link-title">
-        <h2 id="reset-link-title">Password reset link ready</h2>
-        <p>For ${e(notice.name ?? 'the student')} (ID ${e(notice.student_no ?? '')}). Share this link privately. It expires in 30 minutes and works once.</p>
+        <h2 id="reset-link-title">${notice.emailed ? 'Reset email sent' : 'Password reset link ready'}</h2>
+        <p>For ${e(notice.name ?? 'the student')} (ID ${e(notice.student_no ?? '')}). ${
+          notice.emailed
+            ? `A 6-digit code and this link were emailed to ${e(notice.email)}.`
+            : notice.email
+              ? `It could not be emailed to ${e(notice.email)}, so copy it and send it manually.`
+              : 'This student has no email on file, so copy it and send it manually.'
+        } It expires in ${Number(notice.minutes ?? 30)} minutes and works once.</p>
         <div class="reset-link-copy-row">
           <input type="text" value="${e(notice.url)}" readonly aria-label="Single-use password reset link" autocomplete="off" spellcheck="false">
           <button type="button" class="copy-reset-link" data-copy="${e(notice.url)}" aria-live="polite">Copy link</button>
         </div>
-        <p class="reset-link-help">If automatic copying does not work, select the link above and copy it manually.</p>
+${notice.code
+  ? `        <p class="reset-link-code-row">Code for the student: <strong class="reset-link-code">${e(notice.code)}</strong>
+          <button type="button" class="copy-reset-link" data-copy="${e(notice.code)}" aria-live="polite">Copy code</button></p>
+`
+  : ''}        <p class="reset-link-help">If automatic copying does not work, select the link above and copy it manually.</p>
       </section>
 `
   : ''}${students.length === 0 ? '      <p class="queue-empty">No student accounts yet.</p>\n' : ''}${students
@@ -286,7 +302,9 @@ ${notice?.url
             <div class="person-copy">
               <h2>${e(student.full_name)}</h2>
               <p>${e(student.program)}</p>
-              <small>ID ${e(student.student_no)} · ${e(timeAgo(student.created_at))}</small>
+              <small>ID ${e(student.student_no)} · ${e(timeAgo(student.created_at))}${
+                student.email ? ` · ${e(student.email)}` : ' · no email on file'
+              }</small>
             </div>
           </a>
           <div class="account-labels">

@@ -668,3 +668,19 @@
     transform: none;
   }
 }
+
+/* Reset link notice: the 6-digit code shown beside the copyable link */
+.reset-link-code-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 12px 0 0;
+  font-size: 0.95rem;
+}
+
+.reset-link-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 1.3rem;
+  letter-spacing: 0.28em;
+}

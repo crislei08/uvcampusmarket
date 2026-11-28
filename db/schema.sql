@@ -11,6 +11,7 @@ CREATE TABLE IF NOT EXISTS users (
   program TEXT NOT NULL,
   bio TEXT,
   contact TEXT,
+  email TEXT,
   password_hash TEXT NOT NULL,
   student_id_path TEXT,
   profile_image_path TEXT,
@@ -84,6 +85,7 @@ CREATE INDEX IF NOT EXISTS idx_user_reviews_reviewer ON user_reviews (reviewer_i
 CREATE TABLE IF NOT EXISTS password_resets (
   user_id INTEGER NOT NULL PRIMARY KEY REFERENCES users (id) ON DELETE CASCADE,
   token_hash TEXT NOT NULL,
+  code_hash TEXT,
   expires_at TEXT NOT NULL,
   created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

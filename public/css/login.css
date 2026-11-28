@@ -317,3 +317,11 @@
   }
 }
 
+
+/* Password recovery hint above the email field */
+.form-hint {
+  margin: -4px 0 2px;
+  font-size: 0.84rem;
+  line-height: 1.5;
+  opacity: 0.75;
+}

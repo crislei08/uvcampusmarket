@@ -58,8 +58,51 @@ async function runScript(db, sql) {
   }
 }
 
+async function columns(db, table) {
+  const { results } = await db.prepare(`SELECT name FROM pragma_table_info('${table}')`).all();
+  return new Set((results ?? []).map((column) => column.name));
+}
+
+/**
+ * Adds columns introduced after a database was first created. D1 has no shell
+ * migrations for the deployed database, and CREATE TABLE IF NOT EXISTS never
+ * alters an existing table, so the additions are applied here.
+ */
+async function upgradeSchema(env) {
+  const db = env.DB;
+
+  if (!(await columns(db, 'users')).has('email')) {
+    await db.prepare('ALTER TABLE users ADD COLUMN email TEXT').run();
+    // The old form stored the address in `contact`; reuse it for recovery mail.
+    await db
+      .prepare(
+        "UPDATE users SET email = LOWER(TRIM(contact)) WHERE instr(contact, '@') > 0 AND instr(contact, '.') > 0",
+      )
+      .run();
+  }
+
+  if (!(await columns(db, 'password_resets')).has('code_hash')) {
+    await db.prepare('ALTER TABLE password_resets ADD COLUMN code_hash TEXT').run();
+  }
+
+  // Created here rather than in schema.sql: those statements reference columns
+  // that older databases only gain above.
+  for (const statement of [
+    'CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users (email)',
+    'CREATE INDEX IF NOT EXISTS idx_password_resets_code_hash ON password_resets (code_hash)',
+  ]) {
+    try {
+      await db.prepare(statement).run();
+    } catch (error) {
+      // Imported rows may share an address; password recovery still works.
+      console.error('Could not create an index for password recovery.', error);
+    }
+  }
+}
+
 async function bootstrap(env) {
   await runScript(env.DB, SCHEMA_SQL);
+  await upgradeSchema(env);
 
   const row = await env.DB.prepare('SELECT COUNT(*) AS total FROM users').first();
   if (Number(row?.total ?? 0) === 0) {

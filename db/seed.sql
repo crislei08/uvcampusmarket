@@ -2,13 +2,13 @@
 -- Every seeded account uses the demo password "campusmarket"; the {{pw:...}}
 -- placeholders are replaced with PBKDF2-SHA256 hashes by scripts/gen-sql.mjs.
 
-INSERT INTO users (id, full_name, student_no, program, bio, contact, password_hash, student_id_path, profile_image_path, status, is_disabled, role, created_at) VALUES
-(2, 'CampusMarket Admin', 'admin', 'Administration', NULL, NULL, '{{pw:admin}}', NULL, NULL, 'approved', 0, 'admin', '2026-11-26 10:48:54'),
-(3, 'chan love mirae', '143888', 'BS esme', NULL, 'chanlovemirae@uv.edu.ph', '{{pw:143888}}', '8c6af9b004f4e2e0d76050ffbd266ec5.png', NULL, 'approved', 0, 'student', '2026-11-26 11:07:27'),
-(8, 'crislei', '12345', 'BS SME', 'HI', 'crislei@uv.edu.ph', '{{pw:12345}}', 'cbb4d1934bfc3bc87090af9252221fb7.png', 'd35c5769849f229665040e445c17b05f.png', 'approved', 0, 'student', '2026-11-26 11:55:44'),
-(32, 'Mirnica Spiders', '2026-0102', 'BSIT', NULL, 'mirnicaspiders@uv.edu.ph', '{{pw:2026-0102}}', '7a0cb55324a0e76edf419fe60ec4e613.png', '033a5c00163cc93d11770d4ad340288d.png', 'approved', 0, 'student', '2026-11-28 08:33:14'),
+INSERT INTO users (id, full_name, student_no, program, bio, contact, email, password_hash, student_id_path, profile_image_path, status, is_disabled, role, created_at) VALUES
+(2, 'CampusMarket Admin', 'admin', 'Administration', NULL, NULL, NULL, '{{pw:admin}}', NULL, NULL, 'approved', 0, 'admin', '2026-11-26 10:48:54'),
+(3, 'chan love mirae', '143888', 'BS esme', NULL, 'chanlovemirae@uv.edu.ph', 'chanlovemirae@uv.edu.ph', '{{pw:143888}}', '8c6af9b004f4e2e0d76050ffbd266ec5.png', NULL, 'approved', 0, 'student', '2026-11-26 11:07:27'),
+(8, 'crislei', '12345', 'BS SME', 'HI', 'crislei@uv.edu.ph', 'crislei@uv.edu.ph', '{{pw:12345}}', 'cbb4d1934bfc3bc87090af9252221fb7.png', 'd35c5769849f229665040e445c17b05f.png', 'approved', 0, 'student', '2026-11-26 11:55:44'),
+(32, 'Mirnica Spiders', '2026-0102', 'BSIT', NULL, 'mirnicaspiders@uv.edu.ph', 'mirnicaspiders@uv.edu.ph', '{{pw:2026-0102}}', '7a0cb55324a0e76edf419fe60ec4e613.png', '033a5c00163cc93d11770d4ad340288d.png', 'approved', 0, 'student', '2026-11-28 08:33:14'),
 (40, 'Joshua Dosdos', '24020223', 'BSIT', 'Ikaw lang sapat na 
-🔐🔑💗GERVEN TAMPUS💗🔑🔐', 'joshuabarrera797@gmail.com', '{{pw:24020223}}', '33504acece4de00975286508e9964fdf.jpg', NULL, 'approved', 0, 'student', '2026-11-28 11:08:05');
+🔐🔑💗GERVEN TAMPUS💗🔑🔐', 'joshuabarrera797@gmail.com', 'joshuabarrera797@gmail.com', '{{pw:24020223}}', '33504acece4de00975286508e9964fdf.jpg', NULL, 'approved', 0, 'student', '2026-11-28 11:08:05');
 
 INSERT INTO listings (id, seller_id, title, category, price, description, contact_method, contact_details, image_path, status, is_flagged, created_at) VALUES
 (1, 3, 'chanlovemirae friends2lovers', 'books', 143.00, 'good', 'Phone', 'aria kos amoa ug ka ari ka', NULL, 'available', 0, '2026-11-26 11:12:53'),

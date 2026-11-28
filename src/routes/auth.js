@@ -18,24 +18,15 @@ import {
 } from '../lib/session.js';
 import { e, flashHtml, layout } from '../lib/html.js';
 import { storeImage, isEmptyFile } from '../lib/images.js';
+import { isMailConfigured } from '../lib/mail.js';
+import { emailReset, findResetUser, issueReset } from '../lib/password-resets.js';
 
 const auth = new Hono();
 
 const RESET_INVALID =
   'This reset link is invalid or expired. Request a new link, or contact an administrator if your account is disabled.';
 
-function hashToken(token) {
-  // sha256 hex, matching PHP's hash('sha256', $token)
-  return crypto.subtle
-    .digest('SHA-256', new TextEncoder().encode(token))
-    .then((buffer) =>
-      Array.from(new Uint8Array(buffer))
-        .map((byte) => byte.toString(16).padStart(2, '0'))
-        .join(''),
-    );
-}
-
-function loginPage({ mode, error, studentNo, resetToken, resetTokenValid, csrf, flashMessage }) {
+function loginPage({ mode, error, studentNo, email, resetToken, resetTokenValid, resetCode, csrf, flashMessage }) {
   const titles = {
     login: 'Sign in',
     forgot: 'Password recovery',
@@ -43,11 +34,26 @@ function loginPage({ mode, error, studentNo, resetToken, resetTokenValid, csrf, 
   };
   const descriptions = {
     login: 'Find your next campus essential.',
-    forgot: 'Enter your student number and we will send a reset link if mail is configured.',
+    forgot: 'Enter the email on your account and we will send you a reset code.',
     reset: 'Choose a new password for your account.',
   };
 
   let panel = '';
+
+  const passwordFields = `<div class="password-field">
+              <label for="reset-new-password">New password</label>
+              <span class="password-input-wrap">
+                <input id="reset-new-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" required />
+                <button class="password-visibility-toggle" type="button" data-toggle-password aria-controls="reset-new-password" aria-pressed="false">Show</button>
+              </span>
+            </div>
+            <div class="password-field">
+              <label for="reset-confirm-password">Confirm new password</label>
+              <span class="password-input-wrap">
+                <input id="reset-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required />
+                <button class="password-visibility-toggle" type="button" data-toggle-password aria-controls="reset-confirm-password" aria-pressed="false">Show</button>
+              </span>
+            </div>`;
 
   if (mode === 'login') {
     panel = `        <form id="login-form" class="form-stack" method="post" action="/login" novalidate>
@@ -72,34 +78,32 @@ function loginPage({ mode, error, studentNo, resetToken, resetTokenValid, csrf, 
     panel = `        <form class="form-stack" method="post" action="/login?mode=forgot">
           ${csrf}
           <input type="hidden" name="mode" value="forgot" />
-          <label>UV student number<input name="studentNo" autocomplete="username" placeholder="e.g. 2021-0088" required /></label>
+          <label>UV email address<input name="email" type="email" autocomplete="email" placeholder="you@uv.edu.ph" value="${e(email)}" required /></label>
+          <p class="form-hint">We will mail a 6-digit code and a reset link to this address.</p>
           <p class="form-error" role="alert">${e(error)}</p>
-          <button class="button button-primary" type="submit">Send reset link</button>
+          <button class="button button-primary" type="submit">Email me a reset code</button>
         </form>
         <p class="auth-switch"><a class="text-button" href="/login">Back to sign in</a></p>`;
-  } else if (resetTokenValid) {
-    panel = `        <form class="form-stack" method="post" action="/login?mode=reset">
+  } else if (mode === 'reset') {
+    panel = resetTokenValid
+      ? `        <form class="form-stack" method="post" action="/login?mode=reset">
             ${csrf}
             <input type="hidden" name="mode" value="reset" />
             <input type="hidden" name="token" value="${e(resetToken)}" />
-            <div class="password-field">
-              <label for="reset-new-password">New password</label>
-              <span class="password-input-wrap">
-                <input id="reset-new-password" name="newPassword" type="password" autocomplete="new-password" minlength="8" required />
-                <button class="password-visibility-toggle" type="button" data-toggle-password aria-controls="reset-new-password" aria-pressed="false">Show</button>
-              </span>
-            </div>
-            <div class="password-field">
-              <label for="reset-confirm-password">Confirm new password</label>
-              <span class="password-input-wrap">
-                <input id="reset-confirm-password" name="confirmPassword" type="password" autocomplete="new-password" minlength="8" required />
-                <button class="password-visibility-toggle" type="button" data-toggle-password aria-controls="reset-confirm-password" aria-pressed="false">Show</button>
-              </span>
-            </div>
+            ${passwordFields}
             <p class="form-error" role="alert">${e(error)}</p>
             <button class="button button-primary" type="submit">Update password</button>
           </form>
-        <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new reset link</a></p>`;
+        <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new code</a></p>`
+      : `        <form class="form-stack" method="post" action="/login?mode=reset">
+            ${csrf}
+            <input type="hidden" name="mode" value="reset" />
+            <label>Reset code from your email<input name="code" type="text" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}" placeholder="123456" value="${e(resetCode)}" required /></label>
+            ${passwordFields}
+            <p class="form-error" role="alert">${e(error)}</p>
+            <button class="button button-primary" type="submit">Update password</button>
+          </form>
+        <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new code</a></p>`;
   } else {
     panel = `        <p class="form-error" role="alert">${e(error)}</p>
         <p class="auth-switch"><a class="text-button" href="/login?mode=forgot">Request a new reset link</a></p>`;
@@ -132,15 +136,7 @@ function loginPage({ mode, error, studentNo, resetToken, resetTokenValid, csrf, 
 }
 
 async function resetTokenIsValid(c, token) {
-  if (!/^[a-f0-9]{64}$/.test(token)) return false;
-  const row = await c.env.DB.prepare(
-    `SELECT 1 AS ok FROM password_resets r
-       JOIN users u ON u.id = r.user_id
-      WHERE r.token_hash = ? AND r.expires_at > CURRENT_TIMESTAMP AND u.is_disabled = 0`,
-  )
-    .bind(await hashToken(token))
-    .first();
-  return Boolean(row);
+  return Boolean(await findResetUser(c, { token }));
 }
 
 auth.get('/login', async (c) => {
@@ -149,6 +145,7 @@ auth.get('/login', async (c) => {
   if (mode === 'login' && user) return c.redirect(landingPage(user));
 
   const token = (c.req.query('token') ?? '').trim();
+  const code = (c.req.query('code') ?? '').replace(/\D/g, '').slice(0, 6);
   let resetTokenValid = false;
   let error = '';
 
@@ -156,7 +153,7 @@ auth.get('/login', async (c) => {
     c.header('Cache-Control', 'no-store');
     c.header('Referrer-Policy', 'no-referrer');
     resetTokenValid = await resetTokenIsValid(c, token);
-    if (!resetTokenValid) error = RESET_INVALID;
+    if (token && !resetTokenValid) error = RESET_INVALID;
   }
 
   return c.html(
@@ -164,8 +161,10 @@ auth.get('/login', async (c) => {
       mode,
       error,
       studentNo: '',
+      email: '',
       resetToken: token,
       resetTokenValid,
+      resetCode: code,
       csrf: await csrfField(c),
       flashMessage: takeFlash(c),
     }),
@@ -182,6 +181,7 @@ auth.post('/login', async (c) => {
   }
 
   const studentNo = typeof body.studentNo === 'string' ? body.studentNo.trim() : '';
+  let emailInput = '';
   let error = '';
 
   if (mode === 'login') {
@@ -223,16 +223,18 @@ auth.post('/login', async (c) => {
       }
     }
   } else if (mode === 'forgot') {
-    if (studentNo === '') {
-      error = 'Enter your student number.';
+    emailInput = String(body.email ?? '').trim().toLowerCase();
+
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailInput) || emailInput.length > 150) {
+      error = 'Enter the email address on your account.';
     } else {
       const user = await c.env.DB.prepare(
-        'SELECT id, contact FROM users WHERE student_no = ? AND is_disabled = 0',
+        'SELECT id, full_name, email FROM users WHERE LOWER(email) = ? AND is_disabled = 0',
       )
-        .bind(studentNo)
+        .bind(emailInput)
         .first();
 
-      if (user && user.contact) {
+      if (user) {
         const recent = await c.env.DB.prepare(
           `SELECT 1 AS ok FROM password_resets
             WHERE user_id = ? AND created_at > datetime('now', '-1 minute')`,
@@ -241,43 +243,40 @@ auth.post('/login', async (c) => {
           .first();
 
         if (!recent) {
-          const plainToken = Array.from(crypto.getRandomValues(new Uint8Array(32)))
-            .map((byte) => byte.toString(16).padStart(2, '0'))
-            .join('');
-
-          await c.env.DB.prepare(
-            `INSERT INTO password_resets (user_id, token_hash, expires_at)
-             VALUES (?, ?, datetime('now', '+30 minutes'))
-             ON CONFLICT (user_id) DO UPDATE SET
-               token_hash = excluded.token_hash,
-               expires_at = excluded.expires_at,
-               created_at = CURRENT_TIMESTAMP`,
-          )
-            .bind(Number(user.id), await hashToken(plainToken))
-            .run();
-
-          // No outgoing mail transport is configured for this deployment, so the
-          // link is written to the Worker log instead of being emailed.
-          console.log(
-            `Password reset link for user ${user.id}: ${new URL(c.req.url).origin}/login?mode=reset&token=${plainToken}`,
-          );
+          const reset = await issueReset(c, Number(user.id));
+          if (isMailConfigured(c.env)) {
+            const mailed = await emailReset(c, { user, ...reset });
+            if (!mailed.sent) {
+              console.log(`Password reset for ${emailInput}: ${reset.url} (code ${reset.code})`);
+            }
+          } else {
+            console.log(`Password reset for ${emailInput}: ${reset.url} (code ${reset.code})`);
+          }
         }
       }
 
-      flash(
-        c,
-        'If an account matches that student number, a reset link will be emailed if mail is configured. If no email arrives, contact an administrator.',
-        'success',
-      );
+      if (isMailConfigured(c.env)) {
+        flash(
+          c,
+          'If that email belongs to a CampusMarket account, a reset code is on its way. It expires in 30 minutes.',
+          'success',
+        );
+      } else {
+        flash(
+          c,
+          'Email delivery is not set up on this site yet. Ask an administrator for a reset link.',
+        );
+      }
       return c.redirect('/login?mode=forgot');
     }
   } else {
     const token = typeof body.token === 'string' ? body.token.trim() : '';
+    const code = typeof body.code === 'string' ? body.code.trim() : '';
     const newPassword = typeof body.newPassword === 'string' ? body.newPassword : '';
     const confirmPassword = typeof body.confirmPassword === 'string' ? body.confirmPassword : '';
-    const tokenValid = await resetTokenIsValid(c, token);
+    const resetRow = await findResetUser(c, { token, code });
 
-    if (!tokenValid) {
+    if (!resetRow) {
       error = RESET_INVALID;
     } else if (newPassword.length < 8) {
       error = 'Choose a password with at least 8 characters.';
@@ -288,13 +287,7 @@ auth.post('/login', async (c) => {
     } else if (newPassword !== confirmPassword) {
       error = 'The passwords do not match.';
     } else {
-      const row = await c.env.DB.prepare(
-        `SELECT u.id AS id FROM password_resets r
-           JOIN users u ON u.id = r.user_id
-          WHERE r.token_hash = ? AND r.expires_at > CURRENT_TIMESTAMP AND u.is_disabled = 0`,
-      )
-        .bind(await hashToken(token))
-        .first();
+      const row = resetRow;
 
       if (!row) {
         error = RESET_INVALID;
@@ -302,13 +295,13 @@ auth.post('/login', async (c) => {
         const result = await c.env.DB.prepare(
           'UPDATE users SET password_hash = ? WHERE id = ? AND is_disabled = 0',
         )
-          .bind(await hashPassword(newPassword), Number(row.id))
+          .bind(await hashPassword(newPassword), Number(row.user_id))
           .run();
 
         if (Number(result.meta?.changes ?? 0) !== 1) {
           error = RESET_INVALID;
         } else {
-          await c.env.DB.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(Number(row.id)).run();
+          await c.env.DB.prepare('DELETE FROM password_resets WHERE user_id = ?').bind(Number(row.user_id)).run();
           flash(c, 'Your password has been updated. Sign in with your new password.', 'success');
           return c.redirect('/login');
         }
@@ -320,8 +313,10 @@ auth.post('/login', async (c) => {
         mode: 'reset',
         error,
         studentNo: '',
+        email: '',
         resetToken: token,
-        resetTokenValid: await resetTokenIsValid(c, token),
+        resetTokenValid: Boolean(token) && (await resetTokenIsValid(c, token)),
+        resetCode: code,
         csrf: await csrfField(c),
         flashMessage: null,
       }),
@@ -333,8 +328,10 @@ auth.post('/login', async (c) => {
       mode,
       error,
       studentNo,
+      email: emailInput,
       resetToken: '',
       resetTokenValid: false,
+      resetCode: '',
       csrf: await csrfField(c),
       flashMessage: null,
     }),
@@ -464,10 +461,18 @@ auth.post('/register', async (c) => {
   if (Object.keys(errors).length === 0) {
     try {
       const result = await c.env.DB.prepare(
-        `INSERT INTO users (full_name, student_no, program, contact, password_hash, student_id_path)
-         VALUES (?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO users (full_name, student_no, program, contact, email, password_hash, student_id_path)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
       )
-        .bind(old.fullName, old.studentNo, old.program, old.email, await hashPassword(password), idKey)
+        .bind(
+          old.fullName,
+          old.studentNo,
+          old.program,
+          old.email,
+          old.email.toLowerCase(),
+          await hashPassword(password),
+          idKey,
+        )
         .run();
 
       await loginUser(c, Number(result.meta.last_row_id));
@@ -476,9 +481,13 @@ auth.post('/register', async (c) => {
     } catch (error) {
       if (idKey) await c.env.FILES.delete(idKey).catch(() => {});
       const message = String(error?.message ?? '');
-      errors.studentNo = message.includes('UNIQUE')
-        ? 'That student number is already registered.'
-        : 'Something went wrong. Please try again.';
+      if (message.includes('users.email')) {
+        errors.email = 'That email address is already used by another account.';
+      } else {
+        errors.studentNo = message.includes('UNIQUE')
+          ? 'That student number is already registered.'
+          : 'Something went wrong. Please try again.';
+      }
     }
   }
 

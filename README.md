@@ -109,14 +109,47 @@ Freebuff Sites. Bindings:
 * `ASSETS` — static assets from `public/`
 * `SESSION_SECRET` — Worker secret used to sign session cookies. Without it the
   app falls back to a development-only value, so set it for any real deployment.
+* `RESEND_API_KEY` — Resend API key for password-reset email (Sites → Secrets).
+* `MAIL_FROM` — verified Resend sender, e.g. `CampusMarket <no-reply@yourdomain>`
+  (Sites → Secrets). Until both are set, reset links are only written to the
+  Worker log and the admin panel keeps its copyable link.
+
+### Password-reset email (Resend)
+
+Students can recover their own password from `/login?mode=forgot`: they enter the
+email on their account, and the Worker mails a 6-digit code plus a single-use
+link. The same message is sent automatically when an admin clicks
+**Create reset link** in Admin → Students, and the link and code stay visible in
+the panel so they can be copied and sent by hand if mail fails.
+
+`src/lib/mail.js` posts to `https://api.resend.com/emails`; `src/lib/password-resets.js`
+ows the token/code issuing shared by both flows. Codes and links expire after 30
+minutes, are stored only as SHA-256 hashes in `password_resets`, and are cleared
+when the password changes or a new one is requested.
+
+Setup:
+
+1. Create a Resend account and verify the sending domain (Resend → Domains →
+   add the DNS records it shows). Without a verified domain Resend only delivers
+   to the account owner's own address.
+2. Add the two keys in **Sites → Secrets** for this site (not in a file):
+   `RESEND_API_KEY` and `MAIL_FROM`.
+3. Redeploy, then request a reset from `/login?mode=forgot`.
+
+For local testing add the same two names to `.dev.vars` (git-ignored);
+`MAIL_API_BASE` may point at a stub endpoint if you do not want to send real mail.
+
+Existing accounts get an `email` from their old `contact` value the first time
+the new schema is applied; a student without an email on file is shown as such in
+Admin → Students and needs an admin-issued link.
 
 ## Notes and differences
 
-* **Email.** The old app used PHP `mail()` for password recovery. A Worker has no
-  mail transport, so `/login?mode=forgot` still validates the student number and
-  writes the reset link to the Worker log instead of sending mail. Admin-issued
-  reset links (Admin → Students → Create reset link) work fully and are the
-  supported path until an email provider is connected.
+* **Password recovery.** Lives in the app now (see “Password-reset email”
+  above). Registration stores the address in `users.email`; the recovery form
+  matches on it case-insensitively and always answers the same way, so it does
+  not reveal which addresses have accounts. Accounts imported without an address
+  fall back to an admin-issued link until one is added.
 * **Sample photos.** Listing and profile photos from the dump were optimised to
   fit the static asset budget (`scripts/seed-images.mjs`). Requests for those
   files fall back to `public/seed/…` when the object is not in R2.
