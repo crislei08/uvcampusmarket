@@ -98,6 +98,34 @@ example. Never grant `contact_details`, `email`, `password_hash`,
 server key. `.env` is git-ignored and is read by `wrangler dev`; the deployed
 Worker gets the values from Sites → Secrets.
 
+### One-time import from the old D1 database
+
+`scripts/migrate-d1-to-supabase.mjs` copies the rows that still live in D1 into
+Supabase. It has to run through the deployed Worker, because the D1 binding is
+the only thing that can read that database, so the Worker exposes a temporary
+admin-only `GET /admin/d1-export` (nothing in the app calls it).
+
+1. Run `supabase/003_reset_identity_sequences.sql` once in the SQL editor.
+2. Run the import:
+
+```bash
+node scripts/migrate-d1-to-supabase.mjs \
+  --source https://uv-campusmarket-5l0pgl-preview.freebuff.site \
+  --student-no admin --password '...'
+```
+
+The script signs in as that admin, downloads the export to
+`.secrets/d1-export.json` (git-ignored), upserts every row by its original id in
+foreign-key order, then calls `reset_identity_sequences()` so new rows continue
+after the imported ids instead of colliding with them. It is idempotent - run it
+again if a table reports a problem - and it prints a D1/Supabase row count per
+table. `--dry-run` reports without writing; `--input FILE` replays a saved
+export.
+
+After the import looks right, delete the `D1_TABLES` block and the
+`/admin/d1-export` route from `src/routes/admin.js`, redeploy, and remove the old
+`DB` binding from the site - from then on Supabase is the only database.
+
 ## Seeded accounts
 
 Every sample account uses the demo password **`campusmarket`**:

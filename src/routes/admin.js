@@ -40,6 +40,19 @@ async function logAction(env, adminId, action, userId = null, listingId = null) 
   );
 }
 
+// TEMPORARY: used once by scripts/migrate-d1-to-supabase.mjs to read the rows
+// that still live in the old D1 database. Nothing in the app calls it, and it
+// is removed from this file after the import has been verified.
+const D1_TABLES = [
+  'users',
+  'listings',
+  'listing_extra_images',
+  'listing_reviews',
+  'user_reviews',
+  'password_resets',
+  'admin_actions',
+];
+
 function viewUrl(view, statusFilter) {
   return `/admin?view=${view}${view === 'students' ? `&status=${encodeURIComponent(statusFilter)}` : ''}`;
 }
@@ -60,6 +73,32 @@ admin.get('/admin/id-image/:id', async (c) => {
   if (!/^[a-f0-9]{32}\.(?:jpg|png|webp)$/.test(filename)) return c.text('No image.', 404);
 
   return serveImage(c, `ids/${filename}`, { cacheControl: 'private, max-age=300' });
+});
+
+admin.get('/admin/d1-export', async (c) => {
+  const user = await currentUser(c);
+  const guard = await adminGuard(c, user);
+  if (guard) return guard;
+
+  c.header('Cache-Control', 'no-store');
+  c.header('Referrer-Policy', 'no-referrer');
+
+  if (!c.env.DB) {
+    return c.json({ error: 'D1 is no longer bound to this deployment.' }, 400);
+  }
+
+  const tables = {};
+  for (const table of D1_TABLES) {
+    try {
+      const { results } = await c.env.DB.prepare(`SELECT * FROM ${table}`).all();
+      tables[table] = results ?? [];
+    } catch (error) {
+      tables[table] = [];
+      console.error(`Could not export ${table} from D1.`, error);
+    }
+  }
+
+  return c.json({ exportedAt: new Date().toISOString(), tables });
 });
 
 admin.post('/admin', async (c) => {
