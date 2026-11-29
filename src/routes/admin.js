@@ -13,7 +13,7 @@ import {
   photoStyle,
   timeAgo,
 } from '../lib/html.js';
-import { serveImage } from '../lib/images.js';
+import { deleteImages, serveImage } from '../lib/images.js';
 import { deleteListingPhotos, listingPhotoKeys } from '../lib/listing-photos.js';
 import { isMailConfigured } from '../lib/mail.js';
 import { isAutoApproveOn, setAutoApprove } from '../lib/settings.js';
@@ -94,18 +94,55 @@ admin.post('/admin', async (c) => {
   const action = typeof body.action === 'string' ? body.action : '';
   const adminId = Number(user.id);
 
-  if (action === 'approve' || action === 'reject') {
-    const status = action === 'approve' ? 'approved' : 'rejected';
+  if (action === 'approve') {
     const result = await rows(
       db(c.env)
         .from('users')
-        .update({ status })
+        .update({ status: 'approved' })
+        .eq('id', id)
+        .eq('role', 'student')
+        .in('status', ['pending', 'rejected'])
+        .select('id'),
+      'approve student',
+    );
+    if (result.length > 0) await logAction(c.env, adminId, 'approve_user', id);
+  } else if (action === 'reject') {
+    const result = await rows(
+      db(c.env)
+        .from('users')
+        .update({ status: 'rejected' })
         .eq('id', id)
         .eq('role', 'student')
         .eq('status', 'pending')
         .select('id'),
-      'review student',
+      'reject student',
     );
+    if (result.length > 0) await logAction(c.env, adminId, 'reject_user', id);
+  } else if (action === 'delete_user') {
+    const target = await row(
+      db(c.env).from('users').select('student_id_path,profile_image_path').eq('id', id).eq('role', 'student').limit(1),
+      'load student for delete',
+    );
+    const ownKeys = [];
+    for (const value of [target?.student_id_path, target?.profile_image_path]) {
+      if (value) {
+        const filename = String(value).split('/').pop();
+        const prefix = String(value).startsWith('profiles/') ? 'profiles' : 'ids';
+        if (/^[a-f0-9]{32}\.(?:jpg|png|webp)$/.test(filename)) ownKeys.push(`${prefix}/${filename}`);
+      }
+    }
+    const listings = await rows(
+      db(c.env).from('listings').select('id,image_path').eq('seller_id', id),
+      'load student listings for delete',
+    );
+    const photoKeys = [];
+    for (const listing of listings) {
+      photoKeys.push(...(await listingPhotoKeys(c, listing.id, listing.image_path)));
+    }
+    await deleteImages(c.env, [...ownKeys, ...photoKeys]);
+    await db(c.env).from('users').delete().eq('id', id).eq('role', 'student');
+    flash(c, 'Student account deleted.', 'success');
+  } else if (action === 'disable' || action === 'enable') {
     if (result.length > 0) {
       await logAction(c.env, adminId, `${action}_user`, id);
     }
@@ -491,6 +528,10 @@ ${!student.is_disabled
   : '          <p class="reset-disabled-note">Enable the account before creating a reset link.</p>\n'}${student.is_disabled
   ? '          <button type="submit" class="enable-button" name="action" value="enable">Enable account</button>'
   : '          <button type="submit" class="disable-button" name="action" value="disable" onclick="return confirm(\'Disable this student account?\')">Disable account</button>'}
+${student.status === 'rejected'
+  ? `          <button type="submit" class="approve-button" name="action" value="approve" onclick="return confirm('Approve this student account?')">Approve account</button>
+          <button type="submit" class="remove-button" name="action" value="delete_user" onclick="return confirm('Delete this student account permanently? This also removes their listings.')">Delete account</button>`
+  : ''}
         </form>
         <form class="account-email" method="post" action="/admin">
           ${csrf}
