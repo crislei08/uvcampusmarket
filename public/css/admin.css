@@ -742,16 +742,18 @@
 
 .save-email-button {
   padding: 9px 16px;
-  border: 1px solid rgba(21, 21, 21, 0.18);
+  border: 1px solid var(--line);
   border-radius: 10px;
-  background: #ffffff;
+  background: var(--surface-raised);
+  color: var(--text);
   font: inherit;
   font-size: 0.9rem;
   cursor: pointer;
 }
 
 .save-email-button:hover {
-  background: #f3f1ec;
+  border-color: var(--green);
+  color: var(--green);
 }
 
 /* Dashboard switch for approving new signups automatically. */

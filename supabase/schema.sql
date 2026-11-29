@@ -141,6 +141,20 @@ create table if not exists public.admin_actions (
 create index if not exists idx_actions_admin on public.admin_actions (admin_id);
 
 -- ---------------------------------------------------------------------------
+-- Site-wide, auditable settings (e.g. the signup auto-approve flag).
+-- ---------------------------------------------------------------------------
+create table if not exists public.site_settings (
+  key text primary key,
+  value text not null,
+  updated_at timestamptz not null default now(),
+  updated_by bigint
+    constraint site_settings_updated_by_fkey references public.users (id) on delete set null
+);
+
+create index if not exists idx_site_settings_updated_at
+  on public.site_settings (updated_at desc);
+
+-- ---------------------------------------------------------------------------
 -- Row Level Security
 -- ---------------------------------------------------------------------------
 
@@ -151,6 +165,7 @@ alter table public.listing_reviews enable row level security;
 alter table public.user_reviews enable row level security;
 alter table public.password_resets enable row level security;
 alter table public.admin_actions enable row level security;
+alter table public.site_settings enable row level security;
 
 -- No policies are created for anon/authenticated, so those roles see nothing.
 -- Table privileges are revoked as well, so a future policy cannot accidentally
@@ -162,7 +177,8 @@ revoke all on table
   public.listing_reviews,
   public.user_reviews,
   public.password_resets,
-  public.admin_actions
+  public.admin_actions,
+  public.site_settings
 from anon, authenticated;
 
 -- The Worker's server key uses this role. It bypasses RLS, which is why the key

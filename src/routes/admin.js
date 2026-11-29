@@ -210,14 +210,19 @@ admin.post('/admin', async (c) => {
     }
   } else if (action === 'toggle_auto_approve') {
     const next = !(await isAutoApproveOn(c.env));
-    await setAutoApprove(c.env, next);
-    flash(
-      c,
-      next
-        ? 'Automatic approval is on. New signups can post right away.'
-        : 'Automatic approval is off. New signups wait in the verification queue.',
-      'success',
-    );
+    try {
+      await setAutoApprove(c.env, next, adminId);
+      flash(
+        c,
+        next
+          ? 'Automatic approval is on. New signups can post right away.'
+          : 'Automatic approval is off. New signups wait in the verification queue.',
+        'success',
+      );
+    } catch (error) {
+      console.error('Unable to toggle automatic approval.', error);
+      flash(c, 'Could not save the setting. Has the site_settings migration been run?');
+    }
   } else if (action === 'flag' || action === 'unflag') {
     const result = await rows(
       db(c.env)

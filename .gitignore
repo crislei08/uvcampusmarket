@@ -7,3 +7,4 @@ dist/
 .secrets/
 .env
 .env*.local
+/freebuff-sites-build/
