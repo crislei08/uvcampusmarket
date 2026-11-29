@@ -2,8 +2,8 @@
 :root { --danger: #f07062; }
 
 .flash { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); font-size: 0.9rem; }
-.flash.success { color: #5ef4a8; border-color: rgba(94, 244, 168, 0.35); background: rgba(94, 244, 168, 0.06); }
-.flash.error { color: #ff8d84; border-color: rgba(255, 141, 132, 0.35); background: rgba(255, 141, 132, 0.06); }
+.flash.success { color: var(--green); border-color: rgba(46, 204, 113, 0.35); background: rgba(46, 204, 113, 0.06); }
+.flash.error { color: var(--danger); border-color: rgba(240, 112, 98, 0.35); background: rgba(240, 112, 98, 0.06); }
 
 .form-error { margin: 0; min-height: 1.2em; color: #ff8d84; font-size: 0.9rem; }
 .field-error { margin-top: 8px; color: #ff8d84; font-size: 0.82rem; font-weight: 500; }
@@ -40,3 +40,68 @@ button.profile-badge { border: 0; cursor: pointer; font: inherit; font-weight: 8
 .admin-listing-copy p { font-size: 0.7rem; }
 .listing-status { font-size: 0.65rem; }
 .listing-actions { margin: 0; }
+
+
+/* Custom confirm dialog matching the dark theme */
+.confirm-dialog {
+  width: min(100%, 400px);
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+}
+.confirm-dialog::backdrop {
+  background: rgba(8, 9, 9, 0.72);
+  backdrop-filter: blur(4px);
+}
+.confirm-dialog-body {
+  display: grid;
+  gap: 16px;
+  padding: 20px;
+  margin: 0;
+}
+.confirm-message {
+  margin: 0;
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.5;
+}
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.confirm-cancel,
+.confirm-ok {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+.confirm-cancel {
+  background: transparent;
+  color: var(--muted);
+}
+.confirm-cancel:hover {
+  border-color: rgba(255, 255, 255, 0.18);
+  color: var(--text);
+}
+.confirm-ok {
+  border-color: var(--green);
+  background: var(--green);
+  color: var(--green-ink);
+}
+.confirm-ok:hover {
+  filter: brightness(1.05);
+}
+.confirm-cancel:focus-visible,
+.confirm-ok:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}

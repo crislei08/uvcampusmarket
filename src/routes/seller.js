@@ -464,7 +464,7 @@ ${mine
 ${item.status === 'available'
   ? '          <button type="submit" name="action" value="sold">Mark sold</button>'
   : '          <button type="submit" name="action" value="available">Mark unsold</button>'}
-          <button type="submit" name="action" value="delete" class="danger" onclick="return confirm('Delete this listing?')">Delete</button>
+          <button type="submit" name="action" value="delete" class="danger" data-confirm=\"Delete this listing?\">Delete</button>
         </form>
       </article>`,
   )

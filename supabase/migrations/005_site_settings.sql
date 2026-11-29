@@ -20,6 +20,10 @@ alter table public.site_settings enable row level security;
 -- can read or write these rows, same as the other application tables.
 revoke all on table public.site_settings from anon, authenticated;
 
+-- The Worker authenticates as service_role, so it must hold table privileges
+-- (RLS is bypassed, but Postgres still checks table-level grants).
+grant all on table public.site_settings to service_role;
+
 -- Seed the default so the row is visible and auditable from day one.
 insert into public.site_settings (key, value)
 values ('auto_approve_signups', 'false')

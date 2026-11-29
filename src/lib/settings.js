@@ -47,7 +47,7 @@ export async function setAutoApprove(env, on, updatedBy) {
   });
   if (!res.ok) {
     const text = await res.text().catch(() => '');
-    throw new Error(`Could not save the auto-approve setting (${res.status}): ${text}`);
+    throw new Error(`Could not save the auto-approve setting (${res.status}): ${text}. If this is a 403/42501, run in the Supabase SQL editor: grant all on table public.site_settings to service_role;`);
   }
   // Best-effort cleanup of the old R2 marker so the setting lives in one place.
   try {

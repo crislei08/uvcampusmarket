@@ -722,7 +722,7 @@
   gap: 10px;
   margin-top: 10px;
   padding-top: 12px;
-  border-top: 1px solid rgba(21, 21, 21, 0.08);
+  border-top: 1px solid var(--line);
 }
 
 .account-email label {
@@ -734,7 +734,7 @@
   width: 100%;
   margin-top: 4px;
   padding: 9px 12px;
-  border: 1px solid rgba(21, 21, 21, 0.18);
+  border: 1px solid var(--line);
   border-radius: 10px;
   font: inherit;
   font-size: 0.9rem;
@@ -788,10 +788,10 @@
 .auto-approve-button {
   min-height: 36px;
   padding: 0 12px;
-  border: 1px solid rgba(105, 231, 166, 0.3);
+  border: 1px solid rgba(46, 204, 113, 0.3);
   border-radius: 9px;
-  background: rgba(105, 231, 166, 0.1);
-  color: #69e7a6;
+  background: rgba(46, 204, 113, 0.1);
+  color: var(--green);
   font-size: 0.7rem;
   font-weight: 800;
   cursor: pointer;

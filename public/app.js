@@ -210,4 +210,56 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
   });
+
+  // Custom confirm dialog matching the dark theme (replaces native confirm())
+  const confirmButtons = document.querySelectorAll('button[data-confirm]');
+  if (confirmButtons.length) {
+    let dialog = document.getElementById('app-confirm-dialog');
+    if (!dialog) {
+      dialog = document.createElement('dialog');
+      dialog.id = 'app-confirm-dialog';
+      dialog.className = 'confirm-dialog';
+      dialog.innerHTML = '<div class="confirm-dialog-body"><p class="confirm-message"></p><div class="confirm-actions"><button type="button" class="confirm-cancel">Cancel</button><button type="button" class="confirm-ok">Confirm</button></div></div>';
+      document.body.appendChild(dialog);
+    }
+    const messageEl = dialog.querySelector('.confirm-message');
+    const okBtn = dialog.querySelector('.confirm-ok');
+    const cancelBtn = dialog.querySelector('.confirm-cancel');
+
+    confirmButtons.forEach((button) => {
+      button.addEventListener('click', (event) => {
+        const form = button.closest('form');
+        if (!form) return;
+        event.preventDefault();
+        if (messageEl) messageEl.textContent = button.dataset.confirm || '';
+        if (typeof dialog.showModal === 'function') dialog.showModal();
+        else dialog.setAttribute('open', '');
+
+        const cleanup = () => {
+          okBtn.removeEventListener('click', onOk);
+          cancelBtn.removeEventListener('click', onCancel);
+        };
+        const onOk = () => {
+          cleanup();
+          if (typeof dialog.close === 'function') dialog.close();
+          else dialog.removeAttribute('open');
+          if (typeof form.requestSubmit === 'function') form.requestSubmit(button);
+          else form.submit();
+        };
+        const onCancel = () => {
+          cleanup();
+          if (typeof dialog.close === 'function') dialog.close();
+          else dialog.removeAttribute('open');
+        };
+        okBtn.addEventListener('click', onOk, { once: true });
+        cancelBtn.addEventListener('click', onCancel, { once: true });
+      });
+    });
+
+    dialog.addEventListener('click', (event) => {
+      if (event.target !== dialog) return;
+      if (typeof dialog.close === 'function') dialog.close();
+      else dialog.removeAttribute('open');
+    });
+  }
 });

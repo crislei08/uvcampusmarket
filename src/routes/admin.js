@@ -258,7 +258,7 @@ admin.post('/admin', async (c) => {
       );
     } catch (error) {
       console.error('Unable to toggle automatic approval.', error);
-      flash(c, 'Could not save the setting. Has the site_settings migration been run?');
+      flash(c, `Could not save the setting. ${error?.message || 'Has the site_settings migration been run?'}`);
     }
   } else if (action === 'flag' || action === 'unflag') {
     const result = await rows(
@@ -430,7 +430,7 @@ ${recent.length === 0 ? '        <p class="queue-empty">No listings yet.</p>\n' 
             <input type="hidden" name="view" value="dashboard">
             <button type="submit" class="flag-button" name="action" value="${row.is_flagged ? 'unflag' : 'flag'}">${row.is_flagged ? 'Flagged' : 'Flag'}</button>
 ${row.is_flagged
-  ? `            <button type="submit" class="remove-button" name="action" value="remove" onclick="return confirm('Remove this post?')">Remove post</button>\n`
+  ? `            <button type="submit" class="remove-button" name="action" value="remove" data-confirm=\"Remove this post?\">Remove post</button>\n`
   : ''}          </form>
         </article>`,
       )
@@ -524,13 +524,13 @@ ${student.is_disabled ? '            <span class="disabled-label">Disabled</span
           <input type="hidden" name="view" value="students">
           <input type="hidden" name="status" value="${e(statusFilter)}">
 ${!student.is_disabled
-  ? `          <button type="submit" class="reset-password-button" name="action" value="issue_password_reset" onclick="return confirm('Verify this student identity before creating a reset link. Any previous reset link will stop working.')">Create reset link</button>\n`
+  ? `          <button type="submit" class="reset-password-button" name="action" value="issue_password_reset" data-confirm=\"Verify this student identity before creating a reset link. Any previous reset link will stop working.\">Create reset link</button>\n`
   : '          <p class="reset-disabled-note">Enable the account before creating a reset link.</p>\n'}${student.is_disabled
   ? '          <button type="submit" class="enable-button" name="action" value="enable">Enable account</button>'
-  : '          <button type="submit" class="disable-button" name="action" value="disable" onclick="return confirm(\'Disable this student account?\')">Disable account</button>'}
+  : '          <button type="submit" class="disable-button" name="action" value="disable" data-confirm=\"Disable this student account?\">Disable account</button>'}
 ${student.status === 'rejected'
-  ? `          <button type="submit" class="approve-button" name="action" value="approve" onclick="return confirm('Approve this student account?')">Approve account</button>
-          <button type="submit" class="remove-button" name="action" value="delete_user" onclick="return confirm('Delete this student account permanently? This also removes their listings.')">Delete account</button>`
+  ? `          <button type="submit" class="approve-button" name="action" value="approve" data-confirm=\"Approve this student account?\">Approve account</button>
+          <button type="submit" class="remove-button" name="action" value="delete_user" data-confirm=\"Delete this student account permanently? This also removes their listings.\">Delete account</button>`
   : ''}
         </form>
         <form class="account-email" method="post" action="/admin">

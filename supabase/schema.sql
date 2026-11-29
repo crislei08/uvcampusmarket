@@ -190,7 +190,8 @@ grant all on table
   public.listing_reviews,
   public.user_reviews,
   public.password_resets,
-  public.admin_actions
+  public.admin_actions,
+  public.site_settings
 to service_role;
 
 grant usage, select, update on all sequences in schema public to service_role;
