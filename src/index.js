@@ -14,7 +14,6 @@ import browse from './routes/browse.js';
 import seller from './routes/seller.js';
 import profile from './routes/profile.js';
 import admin from './routes/admin.js';
-import messages from './routes/messages.js';
 
 const app = new Hono();
 
@@ -70,7 +69,6 @@ app.route('/', browse);
 app.route('/', seller);
 app.route('/', profile);
 app.route('/', admin);
-app.route('/', messages);
 
 app.notFound(async (c) => {
   // The hosted runtime sends every request to the Worker, so static files from

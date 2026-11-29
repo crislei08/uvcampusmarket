@@ -105,21 +105,3 @@ button.profile-badge { border: 0; cursor: pointer; font: inherit; font-weight: 8
   outline: 2px solid var(--green);
   outline-offset: 2px;
 }
-
-.nav-item { position: relative; }
-.nav-badge {
-  position: absolute;
-  top: 2px;
-  right: 6px;
-  min-width: 16px;
-  height: 16px;
-  padding: 0 4px;
-  border-radius: 999px;
-  background: var(--green);
-  color: var(--green-ink);
-  font-size: 0.65rem;
-  font-weight: 800;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-}

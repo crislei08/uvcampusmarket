@@ -357,8 +357,7 @@ ${String(item.description ?? '').trim() !== '' ? `    <section class="info-box">
         <div class="seller-program">${e(item.seller_program)}</div>
       </div>
       <span class="verified" title="Verified student">✓</span>
-${Number(item.seller_id) !== Number(user.id) ? `      <a class="message-seller-btn" href="/messages/start?listing=${Number(item.id)}">Message seller</a>
-` : ''}    </section>
+    </section>
 
 ${!isSold ? `    <section class="contact-panel">
       <h3>Contact seller</h3>
