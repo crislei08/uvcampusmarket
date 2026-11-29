@@ -166,7 +166,7 @@ async function loadListing(c, id, user) {
   const seller = await row(
     db(c.env)
       .from('users')
-      .select('id,full_name,program,profile_image_path,status,is_disabled')
+      .select('id,full_name,program,profile_image_path,status,is_disabled,reach_contact')
       .eq('id', item.seller_id)
       .limit(1),
     'load listing seller',
@@ -182,6 +182,7 @@ async function loadListing(c, id, user) {
     seller_program: seller.program,
     seller_profile_image: seller.profile_image_path,
     seller_disabled: seller.is_disabled,
+    seller_reach_contact: seller.reach_contact,
   };
 }
 
@@ -370,7 +371,15 @@ ${!isSold ? `    <section class="contact-panel">
         </div>
         <button type="button" class="copy-btn" data-copy="${e(item.contact_details)}">Copy</button>
       </div>
-    </section>
+${item.seller_reach_contact ? `      <div class="contact-box">
+        <div class="contact-icon">◌</div>
+        <div class="contact-text">
+          <span class="contact-label">reach me</span>
+          <span class="contact-handle">${/^https?:\/\//i.test(String(item.seller_reach_contact).trim()) ? `<a href="${e(String(item.seller_reach_contact).trim())}" target="_blank" rel="noopener noreferrer">${e(String(item.seller_reach_contact).trim())}</a>` : e(item.seller_reach_contact)}</span>
+        </div>
+        <button type="button" class="copy-btn" data-copy="${e(item.seller_reach_contact)}">Copy</button>
+      </div>
+` : ''}    </section>
 ` : ''}
     <section class="listing-feedback" aria-labelledby="listing-feedback-title">
       <header class="listing-feedback-heading">
