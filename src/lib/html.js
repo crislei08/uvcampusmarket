@@ -114,6 +114,7 @@ ${content}
 export function bottomNav(active) {
   const items = [
     ['/home', '⌂', 'Browse'],
+    ['/messages', '✉', 'Messages'],
     ['/my-listings', '▣', 'My Listings'],
     ['/profile', '◌', 'Profile'],
   ];
@@ -124,6 +125,7 @@ ${items
     ([href, icon, label]) => `      <button class="nav-item${active === href ? ' active' : ''}" type="button" data-route="${href}">
         <span class="nav-icon">${icon}</span>
         <span>${e(label)}</span>
+        ${href === '/messages' ? '<span class="nav-badge" data-unread-badge hidden>0</span>' : ''}
       </button>`,
   )
   .join('\n')}
