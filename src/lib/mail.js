@@ -1,17 +1,26 @@
-// Outgoing mail for password recovery. Resend's HTTP API is called straight
-// from the Worker, so no SMTP connection or background job is involved.
+// Outgoing mail for password recovery. Brevo's transactional HTTP API is called
+// straight from the Worker, so no SMTP connection or background job is involved.
 //
 // Two secrets enable it (Sites -> Secrets):
-//   RESEND_API_KEY  API key from https://resend.com/api-keys
-//   MAIL_FROM       verified sender, e.g. "CampusMarket <no-reply@yourdomain>"
+//   BREVO_API_KEY  API key from https://app.brevo.com/settings/keys/api
+//   MAIL_FROM      verified sender, e.g. "CampusMarket <no-reply@yourdomain>"
 //
 // Without them the app keeps working: the reset link is logged to the Worker
 // output and the admin can still copy it by hand.
 
-const DEFAULT_ENDPOINT = 'https://api.resend.com/emails';
+const DEFAULT_ENDPOINT = 'https://api.brevo.com/v3/smtp/email';
 
 export function isMailConfigured(env) {
-  return Boolean(env.RESEND_API_KEY && env.MAIL_FROM);
+  return Boolean(env.BREVO_API_KEY && env.MAIL_FROM);
+}
+
+/** Splits "Name <address>" (or a bare address) into Brevo's sender fields. */
+function parseSender(value) {
+  const text = String(value ?? '').trim();
+  const match = text.match(/^(.*?)\s*<\s*([^<>\s]+)\s*>$/);
+  if (!match) return { email: text };
+  const name = match[1].replace(/^"|"$/g, '').trim();
+  return name ? { name, email: match[2] } : { email: match[2] };
 }
 
 /**
@@ -26,10 +35,17 @@ export async function sendMail(env, { to, subject, text, html }) {
     const response = await fetch(env.MAIL_API_BASE || DEFAULT_ENDPOINT, {
       method: 'POST',
       headers: {
-        Authorization: `Bearer ${env.RESEND_API_KEY}`,
+        'api-key': env.BREVO_API_KEY,
         'Content-Type': 'application/json',
+        Accept: 'application/json',
       },
-      body: JSON.stringify({ from: env.MAIL_FROM, to: [to], subject, text, html }),
+      body: JSON.stringify({
+        sender: parseSender(env.MAIL_FROM),
+        to: [{ email: to }],
+        subject,
+        htmlContent: html,
+        textContent: text,
+      }),
     });
 
     if (!response.ok) {

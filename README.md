@@ -185,12 +185,12 @@ Freebuff Sites. Bindings:
 * `ASSETS` — static assets from `public/`
 * `SESSION_SECRET` — Worker secret used to sign session cookies. Without it the
   app falls back to a development-only value, so set it for any real deployment.
-* `RESEND_API_KEY` — Resend API key for password-reset email (Sites → Secrets).
-* `MAIL_FROM` — verified Resend sender, e.g. `CampusMarket <no-reply@yourdomain>`
+* `BREVO_API_KEY` — Brevo API key for password-reset email (Sites → Secrets).
+* `MAIL_FROM` — verified Brevo sender, e.g. `CampusMarket <no-reply@yourdomain>`
   (Sites → Secrets). Until both are set, reset links are only written to the
   Worker log and the admin panel keeps its copyable link.
 
-### Password-reset email (Resend)
+### Password-reset email (Brevo)
 
 Students can recover their own password from `/login?mode=forgot`: they enter the
 email on their account, and the Worker mails a 6-digit code plus a single-use
@@ -198,7 +198,8 @@ link. The same message is sent automatically when an admin clicks
 **Create reset link** in Admin → Students, and the link and code stay visible in
 the panel so they can be copied and sent by hand if mail fails.
 
-`src/lib/mail.js` posts to `https://api.resend.com/emails`; `src/lib/password-resets.js`
+`src/lib/mail.js` posts to `https://api.brevo.com/v3/smtp/email` with the
+`api-key` header; `src/lib/password-resets.js`
 owns the token/code issuing shared by both flows. Codes and links expire after 30
 minutes, are stored only as SHA-256 hashes in `password_resets`, and are cleared
 when the password changes or a new one is requested.
@@ -211,11 +212,11 @@ gets five tries per issued code and at most one code per minute. Link tokens are
 
 Setup:
 
-1. Create a Resend account and verify the sending domain (Resend → Domains →
-   add the DNS records it shows). Without a verified domain Resend only delivers
-   to the account owner's own address.
+1. In Brevo, add the sending address under **Senders, Domains & Dedicated IPs**
+   (or verify the whole domain). A sender that is not verified is rejected by
+   the API with a 400 response.
 2. Add the two keys in **Sites → Secrets** for this site (not in a file):
-   `RESEND_API_KEY` and `MAIL_FROM`.
+   `BREVO_API_KEY` and `MAIL_FROM`.
 3. Redeploy, then request a reset from `/login?mode=forgot`.
 
 For local testing add the same two names to `.dev.vars` (git-ignored);

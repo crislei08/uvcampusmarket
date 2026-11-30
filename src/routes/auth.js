@@ -261,6 +261,9 @@ auth.post('/login', async (c) => {
     if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(emailInput) || emailInput.length > 150) {
       error = 'Enter the email address on your account.';
     } else {
+      const mailReady = isMailConfigured(c.env);
+      let deliveryFailed = false;
+
       const user = await row(
         db(c.env)
           .from('users')
@@ -284,9 +287,10 @@ auth.post('/login', async (c) => {
 
         if (!recent) {
           const reset = await issueReset(c, Number(user.id));
-          if (isMailConfigured(c.env)) {
+          if (mailReady) {
             const mailed = await emailReset(c, { user, ...reset });
             if (!mailed.sent) {
+              deliveryFailed = true;
               console.log(`Password reset for ${emailInput}: ${reset.url} (code ${reset.code})`);
             }
           } else {
@@ -295,7 +299,13 @@ auth.post('/login', async (c) => {
         }
       }
 
-      if (isMailConfigured(c.env)) {
+      if (deliveryFailed) {
+        flash(
+          c,
+          'We could not email your reset code, so nothing was sent. Please ask a CampusMarket administrator for a reset link.',
+          'error',
+        );
+      } else if (mailReady) {
         flash(
           c,
           `If that email belongs to a CampusMarket account, a reset code is on its way. It expires in ${RESET_TTL_MINUTES} minutes.`,
