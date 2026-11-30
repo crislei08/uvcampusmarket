@@ -200,7 +200,7 @@ the panel so they can be copied and sent by hand if mail fails.
 
 `src/lib/mail.js` posts to `https://api.brevo.com/v3/smtp/email` with the
 `api-key` header; `src/lib/password-resets.js`
-owns the token/code issuing shared by both flows. Codes and links expire after 30
+owns the token/code issuing shared by both flows. Codes and links expire after 15
 minutes, are stored only as SHA-256 hashes in `password_resets`, and are cleared
 when the password changes or a new one is requested.
 
