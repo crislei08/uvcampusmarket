@@ -390,7 +390,7 @@ input {
 .fab {
   position: fixed;
   right: 22px;
-  bottom: 82px;
+  bottom: 100px;
   width: 56px;
   height: 56px;
   border: none;
@@ -467,6 +467,6 @@ input {
 
   .fab {
     right: max(24px, calc(50% - 540px + 28px));
-    bottom: 30px;
+    bottom: 100px;
   }
 }
