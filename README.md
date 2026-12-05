@@ -79,8 +79,8 @@ Two migrations make account deletions auditable:
 `admin_actions.target_label`, the readable name and student number kept alongside
 the id. The id needs a snapshot because `target_user_id` has no foreign key and
 would otherwise dangle once the account is gone. Run both once in the SQL editor
-of the production and preview projects; until then the Worker still deletes the
-account and only logs a warning instead of writing the audit row.
+of the production and preview projects; until then every admin action still
+takes effect and only logs a warning instead of writing the audit row.
 
 `supabase/004_add_reach_contact.sql` adds the optional `users.reach_contact`
 column behind the "Where to reach me" field: a member fills it in from their own

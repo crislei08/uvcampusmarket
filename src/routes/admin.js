@@ -112,18 +112,24 @@ function mailFailureNote(mailed) {
 }
 
 async function logAction(env, adminId, action, userId = null, listingId = null, label = null) {
-  await rows(
-    db(env).from('admin_actions').insert({
-      admin_id: adminId,
-      action,
-      target_user_id: userId,
-      target_listing_id: listingId,
-      // target_user_id has no foreign key, so a deletion would leave only a
-      // dangling id: keep a readable snapshot of who the row was about.
-      target_label: label,
-    }).select('id'),
-    'log admin action',
-  );
+  const entry = {
+    admin_id: adminId,
+    action,
+    target_user_id: userId,
+    target_listing_id: listingId,
+  };
+  // target_user_id has no foreign key, so a deletion would leave only a dangling
+  // id: keep a readable snapshot of who the row was about. Sent only when there
+  // is one, so the panel keeps working before migrations 006/007 are applied.
+  if (label) entry.target_label = label;
+
+  try {
+    await rows(db(env).from('admin_actions').insert(entry).select('id'), 'log admin action');
+  } catch (error) {
+    // The action itself already happened; a schema mismatch or a rejected value
+    // in the audit table must not turn it into a 500 page.
+    console.error(`Could not record ${action} in admin_actions:`, error);
+  }
 }
 
 function adminUrl({ view, status = 'all', q = '', sort = '' }) {
@@ -266,14 +272,8 @@ admin.post('/admin', async (c) => {
       'delete student account',
     );
     if (removed.length > 0) {
-      // The account is already gone, so a missing 'delete_user' constraint (see
-      // migrations/006) must not turn a finished deletion into a 500 page.
       const label = `${target.full_name}${target.student_no ? ` (${target.student_no})` : ''}`;
-      try {
-        await logAction(c.env, adminId, 'delete_user', id, null, label);
-      } catch (error) {
-        console.error('Could not record the deleted account in admin_actions.', error);
-      }
+      await logAction(c.env, adminId, 'delete_user', id, null, label);
     }
     flash(
       c,
