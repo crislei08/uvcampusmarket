@@ -117,7 +117,35 @@ before(async () => {
       listing_reviews: [],
       user_reviews: [],
       password_resets: [],
-      admin_actions: [],
+      admin_actions: [
+        {
+          id: 1,
+          admin_id: 1,
+          action: 'delete_user',
+          target_user_id: 999,
+          target_listing_id: null,
+          target_label: 'Gone Student (2020-9)',
+          created_at: '2026-11-28T10:00:00Z',
+        },
+        {
+          id: 2,
+          admin_id: 1,
+          action: 'flag_listing',
+          target_user_id: null,
+          target_listing_id: 500,
+          target_label: null,
+          created_at: '2026-11-29T10:00:00Z',
+        },
+        {
+          id: 3,
+          admin_id: 1,
+          action: 'approve_user',
+          target_user_id: 100,
+          target_listing_id: null,
+          target_label: null,
+          created_at: '2026-11-30T10:00:00Z',
+        },
+      ],
       site_settings: [],
     },
   });
@@ -283,6 +311,32 @@ test('dashboard search matches the seller name in SQL', async () => {
   const params = new URLSearchParams(mock.lastQuery('listings'));
   assert.equal(params.getAll('or').length, 3);
   assert.equal(params.get('limit'), '20');
+});
+
+test('the activity view shows who did what and when, newest first', async () => {
+  const response = await getAdmin('?view=activity');
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.equal(countClass(html, 'activity-row'), 3);
+  // Action, target and actor are all readable, not raw ids.
+  assert.match(html, /Approved account/);
+  assert.match(html, /Approved Student 01 \(20220001\)/);
+  assert.match(html, /Flagged listing/);
+  assert.match(html, /Calculus textbook/);
+  // A deletion keeps the snapshot of the account that is now gone.
+  assert.match(html, /Deleted account/);
+  assert.match(html, /Gone Student \(2020-9\)/);
+  assert.match(html, /<span>Site Admin<\/span>/);
+
+  const approve = html.indexOf('Approved account');
+  const flagged = html.indexOf('Flagged listing');
+  const deleted = html.indexOf('Deleted account');
+  assert.ok(approve < flagged && flagged < deleted, 'newest action comes first');
+
+  const params = new URLSearchParams(mock.lastQuery('admin_actions'));
+  assert.equal(params.get('limit'), '20');
+  assert.equal(params.get('order'), 'created_at.desc,id.desc');
 });
 
 test('the student list searches names and student numbers together', async () => {

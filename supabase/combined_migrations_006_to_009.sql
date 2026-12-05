@@ -132,6 +132,11 @@ create index if not exists idx_users_full_name_trgm
 create index if not exists idx_users_student_no_trgm
   on public.users using gin (student_no gin_trgm_ops);
 
+-- The Activity view pages admin_actions newest first, so it needs the date and
+-- its tiebreaker in one index.
+create index if not exists idx_actions_created
+  on public.admin_actions (created_at desc, id desc);
+
 
 -- Make PostgREST pick up the new column and constraint immediately instead of
 -- after its cache expires.

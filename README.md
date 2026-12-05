@@ -278,11 +278,19 @@ feed could not do. Migration `008` adds the indexes behind those queries.
 
 ## Admin panel
 
-`/admin` is for `role = 'admin'` accounts and has three views, chosen by the
+`/admin` is for `role = 'admin'` accounts and has four views, chosen by the
 bottom tabs: **Queue** (`?view=queue`) for pending verifications with the
 uploaded student ID, **Dashboard** (`?view=dashboard`) for the counters, the
-auto-approve switch and the most recent listings, and **Students**
-(`?view=students`) for account management.
+auto-approve switch and the most recent listings, **Students**
+(`?view=students`) for account management, and **Activity** (`?view=activity`)
+for the `admin_actions` audit log.
+
+The Activity view pages the log 20 rows at a time, newest first, and reads each
+row as plain language: the action ("Approved account"), the account or listing
+it was about, which admin did it and how long ago. Deleted accounts show the
+name and student number kept in `target_label`, because the account itself is
+gone. It is read-only, and the rows need migrations `006`/`007` for deletions to
+appear at all.
 
 Each view has a search box and a sort dropdown. Search matches every word, in
 any order, against the fields that view shows (name, student ID, program, email,

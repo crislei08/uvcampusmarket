@@ -181,6 +181,10 @@ create table if not exists public.admin_actions (
 
 create index if not exists idx_actions_admin on public.admin_actions (admin_id);
 
+-- The admin Activity view pages the log newest first.
+create index if not exists idx_actions_created
+  on public.admin_actions (created_at desc, id desc);
+
 -- ---------------------------------------------------------------------------
 -- Site-wide, auditable settings (e.g. the signup auto-approve flag).
 -- ---------------------------------------------------------------------------

@@ -53,6 +53,19 @@ const STUDENT_SORTS = {
 };
 const SORTS_BY_VIEW = { queue: QUEUE_SORTS, dashboard: DASHBOARD_SORTS, students: STUDENT_SORTS };
 
+// The audit log is read-only, so it only needs readable names for its actions.
+const ACTIVITY_ACTIONS = {
+  approve_user: 'Approved account',
+  reject_user: 'Rejected account',
+  disable_user: 'Disabled account',
+  enable_user: 'Enabled account',
+  delete_user: 'Deleted account',
+  reset_password: 'Created a reset link for',
+  flag_listing: 'Flagged listing',
+  unflag_listing: 'Unflagged listing',
+  remove_listing: 'Removed listing',
+};
+
 // The queue and student lists page 20 accounts at a time; the database returns
 // one slice instead of every account, and the totals come back with it.
 const LIST_PAGE_SIZE = 20;
@@ -316,7 +329,7 @@ admin.post('/admin', async (c) => {
   }
 
   const requestedView = String(body.view ?? 'queue');
-  const view = ['dashboard', 'students'].includes(requestedView) ? requestedView : 'queue';
+  const view = ['dashboard', 'students', 'activity'].includes(requestedView) ? requestedView : 'queue';
   const requestedStatus = String(body.status ?? 'all');
   const statusFilter = STUDENT_FILTERS[requestedStatus] ? requestedStatus : 'all';
 
@@ -575,7 +588,7 @@ admin.get('/admin', async (c) => {
   c.header('Referrer-Policy', 'no-referrer');
 
   const requestedView = c.req.query('view') ?? 'queue';
-  const view = ['dashboard', 'students'].includes(requestedView) ? requestedView : 'queue';
+  const view = ['dashboard', 'students', 'activity'].includes(requestedView) ? requestedView : 'queue';
   const requestedStatus = c.req.query('status') ?? 'all';
   const statusFilter = STUDENT_FILTERS[requestedStatus] ? requestedStatus : 'all';
   const searchQuery = normalizeSearch(c.req.query('q'));
@@ -703,6 +716,80 @@ ${row.is_flagged
       .join('\n')}
       </div>
 ${adminPager({ view: 'dashboard', status: statusFilter, q: searchQuery, sort: dashboardSort, page, total: listingTotal })}
+      </div>
+    </section>`;
+  } else if (view === 'activity') {
+    const { from, to } = listRange(page);
+    const { rows: activityRows, total: activityTotal } = await rowsAndCount(
+      db(c.env)
+        .from('admin_actions')
+        .select('id,admin_id,action,target_user_id,target_listing_id,target_label,created_at', {
+          count: 'exact',
+        })
+        .order('created_at', { ascending: false })
+        .order('id', { ascending: false })
+        .range(from, to),
+      'load admin activity',
+    );
+
+    // One query each for the admins, the accounts the actions were about and the
+    // listings they were about, instead of one lookup per row.
+    const people = new Map();
+    const userIds = [
+      ...new Set(
+        activityRows
+          .flatMap((entry) => [Number(entry.admin_id), Number(entry.target_user_id)])
+          .filter((id) => Number.isInteger(id) && id > 0),
+      ),
+    ];
+    if (userIds.length) {
+      const found = await rows(
+        db(c.env).from('users').select('id,full_name,student_no').in('id', userIds),
+        'load activity accounts',
+      );
+      for (const person of found) people.set(Number(person.id), person);
+    }
+
+    const listingTitles = new Map();
+    const listingIds = [
+      ...new Set(activityRows.map((entry) => Number(entry.target_listing_id)).filter(Boolean)),
+    ];
+    if (listingIds.length) {
+      const found = await rows(
+        db(c.env).from('listings').select('id,title').in('id', listingIds),
+        'load activity listings',
+      );
+      for (const listing of found) listingTitles.set(Number(listing.id), listing.title);
+    }
+
+    const describeTarget = (entry) => {
+      if (entry.target_listing_id) {
+        return listingTitles.get(Number(entry.target_listing_id)) ?? `listing #${entry.target_listing_id}`;
+      }
+      // Deletions keep a snapshot in target_label because the account is gone.
+      if (entry.target_label) return entry.target_label;
+      const person = people.get(Number(entry.target_user_id));
+      if (person) return `${person.full_name}${person.student_no ? ` (${person.student_no})` : ''}`;
+      return entry.target_user_id ? `account #${entry.target_user_id}` : '—';
+    };
+
+    panel = `    <section class="admin-panel" aria-label="Admin activity">
+      <p class="activity-intro">Every approve, reject, disable, reset, flag and removal an admin makes is recorded here, newest first.</p>
+      <div id="admin-results" aria-live="polite">
+${activityRows.length === 0 ? '      <p class="queue-empty">No admin activity recorded yet.</p>\n' : ''}${activityRows
+      .map((entry) => {
+        const actor = people.get(Number(entry.admin_id));
+        const action = ACTIVITY_ACTIONS[entry.action] ?? String(entry.action).replace(/_/g, ' ');
+        return `      <article class="activity-row">
+        <div class="activity-copy">
+          <h2 class="activity-action">${e(action)}</h2>
+          <p class="activity-target">${e(describeTarget(entry))}</p>
+        </div>
+        <p class="activity-meta"><span>${e(actor?.full_name ?? `Admin #${entry.admin_id}`)}</span><time datetime="${e(entry.created_at)}" title="${e(entry.created_at)}">${e(timeAgo(entry.created_at))}</time></p>
+      </article>`;
+      })
+      .join('\n')}
+${adminPager({ view: 'activity', q: searchQuery, sort: '', page, total: activityTotal })}
       </div>
     </section>`;
   } else if (view === 'students') {
@@ -900,7 +987,12 @@ ${adminPager({ view: 'queue', status: statusFilter, q: searchQuery, sort: queueS
     </section>`;
   }
 
-  const titles = { queue: 'Verification queue', dashboard: 'Dashboard', students: 'Student accounts' };
+  const titles = {
+    queue: 'Verification queue',
+    dashboard: 'Dashboard',
+    students: 'Student accounts',
+    activity: 'Admin activity',
+  };
 
   return c.html(
     layout({
@@ -931,6 +1023,9 @@ ${panel}
       </button>
       <button class="admin-tab${view === 'students' ? ' active' : ''}" type="button" data-route="/admin?view=students" aria-current="${view === 'students' ? 'page' : 'false'}">
         <span class="tab-icon" aria-hidden="true">♙</span><span>Students</span>
+      </button>
+      <button class="admin-tab${view === 'activity' ? ' active' : ''}" type="button" data-route="/admin?view=activity" aria-current="${view === 'activity' ? 'page' : 'false'}">
+        <span class="tab-icon" aria-hidden="true">≡</span><span>Activity</span>
       </button>
       <button class="admin-tab student-view-tab" type="button" data-route="/home" aria-label="Open student dashboard">
         <span class="tab-icon" aria-hidden="true">⌂</span><span>Student view</span>
