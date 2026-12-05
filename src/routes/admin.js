@@ -18,7 +18,7 @@ import { deleteListingPhotos, listingPhotoKeys } from '../lib/listing-photos.js'
 import { isMailConfigured } from '../lib/mail.js';
 import { isAutoApproveOn, setAutoApprove } from '../lib/settings.js';
 import { emailReset, issueReset } from '../lib/password-resets.js';
-import { count, db, row, rows } from '../lib/supabase.js';
+import { count, db, row, rows, rowsAndCount } from '../lib/supabase.js';
 import { UNIVERSITY_EMAIL_HINT, isUniversityEmail } from '../lib/university-email.js';
 
 const admin = new Hono();
@@ -52,6 +52,65 @@ const STUDENT_SORTS = {
   'student-no': 'Student ID (A-Z)',
 };
 const SORTS_BY_VIEW = { queue: QUEUE_SORTS, dashboard: DASHBOARD_SORTS, students: STUDENT_SORTS };
+
+// The queue and student lists page 20 accounts at a time; the database returns
+// one slice instead of every account, and the totals come back with it.
+const LIST_PAGE_SIZE = 20;
+const LIST_MAX_PAGE = 200;
+
+// Sort keys mapped to the columns each list orders by, so sorting happens in
+// Postgres rather than on a full in-memory list.
+const LIST_ORDERS = {
+  queue: {
+    oldest: [['created_at', true], ['id', true]],
+    newest: [['created_at', false], ['id', false]],
+    name: [['full_name', true], ['id', true]],
+    program: [['program', true], ['full_name', true], ['id', true]],
+  },
+  students: {
+    newest: [['created_at', false], ['id', false]],
+    oldest: [['created_at', true], ['id', true]],
+    name: [['full_name', true], ['id', true]],
+    program: [['program', true], ['full_name', true], ['id', true]],
+    'student-no': [['student_no', true], ['full_name', true], ['id', true]],
+  },
+};
+
+function listPage(raw) {
+  const page = Number.parseInt(String(raw ?? ''), 10);
+  if (!Number.isInteger(page) || page < 1) return 1;
+  return Math.min(page, LIST_MAX_PAGE);
+}
+
+function listRange(page) {
+  return { from: (page - 1) * LIST_PAGE_SIZE, to: page * LIST_PAGE_SIZE - 1 };
+}
+
+/**
+ * The list search: every word must appear in one of the columns, so the words
+ * are ANDed and each word is ORed across the columns. PostgREST's grammar reads
+ * `,` `(` `)` `"` as syntax and `%`/`_` as wildcards, so each word is reduced to
+ * letters, digits and a little punctuation first.
+ */
+function searchGroups(columns, query) {
+  const terms = normalizeSearch(query)
+    .toLowerCase()
+    .split(' ')
+    .map((term) => term.replace(/[^\p{L}\p{N}.'-]/gu, ''))
+    .filter(Boolean);
+  if (!terms.length) return null;
+  const groups = terms.map(
+    (term) => `or(${columns.map((column) => `${column}.ilike.%${term}%`).join(',')})`,
+  );
+  return `and(${groups.join(',')})`;
+}
+
+function applyOrder(query, orders) {
+  return orders.reduce(
+    (builder, [column, ascending]) => builder.order(column, { ascending }),
+    query,
+  );
+}
 
 function normalizeSearch(raw) {
   return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
@@ -95,10 +154,11 @@ function sortRows(items, sort) {
   return list;
 }
 
-// Empty form inputs that keep the current search and sort after an action.
-function keepFields(query, sort, indent) {
+// Empty form inputs that keep the current search, sort and page after an action.
+function keepFields(query, sort, indent, page = 1) {
   const pad = ' '.repeat(indent);
-  return `${pad}<input type="hidden" name="q" value="${e(query)}">\n${pad}<input type="hidden" name="sort" value="${e(sort)}">\n`;
+  const pageField = page > 1 ? `${pad}<input type="hidden" name="page" value="${Number(page)}">\n` : '';
+  return `${pad}<input type="hidden" name="q" value="${e(query)}">\n${pad}<input type="hidden" name="sort" value="${e(sort)}">\n${pageField}`;
 }
 
 function mailFailureNote(mailed) {
@@ -132,12 +192,33 @@ async function logAction(env, adminId, action, userId = null, listingId = null, 
   }
 }
 
-function adminUrl({ view, status = 'all', q = '', sort = '' }) {
+function adminUrl({ view, status = 'all', q = '', sort = '', page = 1 }) {
   const params = new URLSearchParams({ view });
   if (view === 'students') params.set('status', status);
   if (q) params.set('q', q);
   if (sort) params.set('sort', sort);
+  if (page > 1) params.set('page', String(page));
   return `/admin?${params.toString()}`;
+}
+
+/** Pager for a paged list: counts first, then Previous/Next links. */
+function adminPager({ view, status, q, sort, page, total }) {
+  const pages = Math.max(1, Math.ceil(total / LIST_PAGE_SIZE));
+  if (pages <= 1) return '';
+  const first = (page - 1) * LIST_PAGE_SIZE + 1;
+  const last = Math.min(page * LIST_PAGE_SIZE, total);
+  const step = (target, label, rel, disabled) =>
+    disabled
+      ? `          <span class="admin-page-link is-disabled">${label}</span>`
+      : `          <a class="admin-page-link" href="${e(adminUrl({ view, status, q, sort, page: target }))}" rel="${rel}">${label}</a>`;
+  return `      <nav class="admin-pager" aria-label="Pages of results">
+        <p class="admin-pager-count">Showing ${first}–${last} of ${total}</p>
+        <div class="admin-pager-links">
+${step(page - 1, 'Previous', 'prev', page <= 1)}
+          <span class="admin-pager-page">Page ${page} of ${pages}</span>
+${step(page + 1, 'Next', 'next', page >= pages)}
+        </div>
+      </nav>`;
 }
 
 function adminToolbar({ view, status, q, sort, options, placeholder }) {
@@ -211,6 +292,9 @@ admin.post('/admin', async (c) => {
   const adminId = Number(user.id);
   const searchText = normalizeSearch(body.q);
   const sortKey = normalizeSort(body.sort, SORTS_BY_VIEW[view]);
+  // Actions keep the page the admin was looking at, so approving one student
+  // does not send them back to the top of a long list.
+  const page = listPage(body.page);
 
   if (action === 'approve') {
     const result = await rows(
@@ -248,7 +332,7 @@ admin.post('/admin', async (c) => {
     );
     if (!target) {
       flash(c, 'That student account could not be found. Refresh the page and try again.');
-      return c.redirect(adminUrl({ view, status: statusFilter, q: searchText, sort: sortKey }));
+      return c.redirect(adminUrl({ view, status: statusFilter, q: searchText, sort: sortKey, page }));
     }
     const ownKeys = [];
     for (const value of [target?.student_id_path, target?.profile_image_path]) {
@@ -446,7 +530,7 @@ admin.post('/admin', async (c) => {
     }
   }
 
-  return c.redirect(adminUrl({ view, status: statusFilter, q: searchText, sort: sortKey }));
+  return c.redirect(adminUrl({ view, status: statusFilter, q: searchText, sort: sortKey, page }));
 });
 
 admin.get('/admin', async (c) => {
@@ -466,22 +550,17 @@ admin.get('/admin', async (c) => {
   const queueSort = normalizeSort(sortParam, QUEUE_SORTS);
   const dashboardSort = normalizeSort(sortParam, DASHBOARD_SORTS);
   const studentSort = normalizeSort(sortParam, STUDENT_SORTS);
+  const page = listPage(c.req.query('page'));
 
-  const pendingAll = await rows(
+  // The header and the dashboard counter need the total number pending; the
+  // queue rows themselves are only fetched when the queue view is open.
+  const pendingCount = await count(
     db(c.env)
       .from('users')
-      .select('id,full_name,student_no,program,student_id_path,created_at')
+      .select('id', { count: 'exact', head: true })
       .eq('status', 'pending')
-      .eq('role', 'student')
-      .order('created_at', { ascending: true }),
-    'load verification queue',
-  );
-  const pendingCount = pendingAll.length;
-  const pending = sortRows(
-    pendingAll.filter((person) =>
-      matchesTerms([person.full_name, person.student_no, person.program], searchTerms(searchQuery)),
-    ),
-    queueSort,
+      .eq('role', 'student'),
+    'count pending verifications',
   );
   const csrf = await csrfField(c);
 
@@ -598,7 +677,9 @@ ${row.is_flagged
   } else if (view === 'students') {
     let studentQuery = db(c.env)
       .from('users')
-      .select('id,full_name,student_no,program,email,status,is_disabled,created_at')
+      .select('id,full_name,student_no,program,email,status,is_disabled,created_at', {
+        count: 'exact',
+      })
       .eq('role', 'student');
 
     if (statusFilter === 'disabled') {
@@ -607,19 +688,20 @@ ${row.is_flagged
       studentQuery = studentQuery.eq('status', statusFilter);
     }
 
-    const studentRows = await rows(
-      studentQuery.order('created_at', { ascending: false }),
+    // Search, the status filter, the sort and the page all run in PostgREST, so
+    // a few thousand accounts no longer travel to the Worker to be narrowed.
+    const studentSearch = searchGroups(
+      ['full_name', 'student_no', 'program', 'email', 'status'],
+      searchQuery,
+    );
+    if (studentSearch) studentQuery = studentQuery.or(studentSearch);
+
+    const { from, to } = listRange(page);
+    const { rows: studentPage, total: studentTotal } = await rowsAndCount(
+      applyOrder(studentQuery, LIST_ORDERS.students[studentSort]).range(from, to),
       'load student accounts',
     );
-    students = sortRows(
-      studentRows.filter((student) =>
-        matchesTerms(
-          [student.full_name, student.student_no, student.program, student.email, student.status],
-          searchTerms(searchQuery),
-        ),
-      ),
-      studentSort,
-    );
+    students = studentPage;
 
     let notice = null;
     const rawNotice = getCookie(c, RESET_NOTICE_COOKIE);
@@ -635,7 +717,7 @@ ${row.is_flagged
     panel = `    <section class="admin-panel" aria-label="Student accounts">
 ${adminToolbar({ view: 'students', status: statusFilter, q: searchQuery, sort: studentSort, options: STUDENT_SORTS, placeholder: 'Search name, student ID, program or email' })}
       <div id="admin-results" aria-live="polite">
-${resultsNote(students.length, studentRows.length, searchQuery, 'student accounts')}
+${resultsNote(students.length, studentTotal, searchQuery, 'student accounts')}
       <nav class="student-filters" aria-label="Filter student accounts">
 ${Object.entries(STUDENT_FILTERS)
   .map(
@@ -693,7 +775,7 @@ ${student.is_disabled ? '            <span class="disabled-label">Disabled</span
           <input type="hidden" name="id" value="${Number(student.id)}">
           <input type="hidden" name="view" value="students">
           <input type="hidden" name="status" value="${e(statusFilter)}">
-${keepFields(searchQuery, studentSort, 10)}${!student.is_disabled
+${keepFields(searchQuery, studentSort, 10, page)}${!student.is_disabled
   ? `          <button type="submit" class="reset-password-button" name="action" value="issue_password_reset" data-confirm=\"Verify this student identity before creating a reset link. Any previous reset link will stop working.\">Create reset link</button>\n`
   : '          <p class="reset-disabled-note">Enable the account before creating a reset link.</p>\n'}${student.is_disabled
   ? '          <button type="submit" class="enable-button" name="action" value="enable">Enable account</button>'
@@ -709,7 +791,7 @@ ${student.status === 'rejected'
           <input type="hidden" name="id" value="${Number(student.id)}">
           <input type="hidden" name="view" value="students">
           <input type="hidden" name="status" value="${e(statusFilter)}">
-${keepFields(searchQuery, studentSort, 10)}          <label>Password recovery email
+${keepFields(searchQuery, studentSort, 10, page)}          <label>Password recovery email
             <input type="email" name="email" value="${e(student.email ?? '')}" placeholder="student@uv.edu.ph" autocomplete="off" spellcheck="false" />
           </label>
           <button type="submit" class="save-email-button" name="action" value="set_student_email">Save email</button>
@@ -717,9 +799,24 @@ ${keepFields(searchQuery, studentSort, 10)}          <label>Password recovery em
       </article>`,
       )
       .join('\n')}
+${adminPager({ view: 'students', status: statusFilter, q: searchQuery, sort: studentSort, page, total: studentTotal })}
       </div>
     </section>`;
   } else {
+    const queueSearch = searchGroups(['full_name', 'student_no', 'program'], searchQuery);
+    let queueQuery = db(c.env)
+      .from('users')
+      .select('id,full_name,student_no,program,student_id_path,created_at', { count: 'exact' })
+      .eq('status', 'pending')
+      .eq('role', 'student');
+    if (queueSearch) queueQuery = queueQuery.or(queueSearch);
+
+    const { from, to } = listRange(page);
+    const { rows: pending, total: pendingTotal } = await rowsAndCount(
+      applyOrder(queueQuery, LIST_ORDERS.queue[queueSort]).range(from, to),
+      'load verification queue',
+    );
+
     const idAvailability = await Promise.all(
       pending.map(async (person) => {
         const filename = String(person.student_id_path ?? '').split('/').pop();
@@ -732,7 +829,7 @@ ${keepFields(searchQuery, studentSort, 10)}          <label>Password recovery em
     panel = `    <section class="admin-panel" aria-label="Verification queue">
 ${adminToolbar({ view: 'queue', status: statusFilter, q: searchQuery, sort: queueSort, options: QUEUE_SORTS, placeholder: 'Search name, student ID or program' })}
       <div id="admin-results" aria-live="polite">
-${resultsNote(pending.length, pendingCount, searchQuery, 'pending verifications')}
+${resultsNote(pending.length, pendingTotal, searchQuery, 'pending verifications')}
 ${pending.length === 0 ? `      <p class="queue-empty">${searchQuery ? 'No pending verifications match your search.' : 'All caught up. No pending verifications.'}</p>\n` : ''}${pending
       .map(
         (person, index) => `      <article class="queue-card">
@@ -754,12 +851,13 @@ ${idAvailability[index]
           ${csrf}
           <input type="hidden" name="id" value="${Number(person.id)}">
           <input type="hidden" name="view" value="queue">
-${keepFields(searchQuery, queueSort, 10)}          <button class="reject-button" type="submit" name="action" value="reject">Reject</button>
+${keepFields(searchQuery, queueSort, 10, page)}          <button class="reject-button" type="submit" name="action" value="reject">Reject</button>
           <button class="approve-button" type="submit" name="action" value="approve">Approve</button>
         </form>
       </article>`,
       )
       .join('\n')}
+${adminPager({ view: 'queue', status: statusFilter, q: searchQuery, sort: queueSort, page, total: pendingTotal })}
       </div>
     </section>`;
   }

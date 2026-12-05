@@ -258,7 +258,7 @@ that student can only be helped with an admin-issued link.
 `/home` is paged in SQL: 24 available listings per request, newest first, with
 `?q=` (title or description, `ilike`) and `?category=` applied by the database
 instead of the browser. The search box and the category chips filter in place
-through `public/app.js` (250 ms debounce), and each filter change resets to the
+through `public/app.js` (query runs 300 ms after typing stops), and each filter change resets to the
 first page and updates the URL with `replaceState`, so a reload shows the same
 view. The **Load more** button is a real link to `?page=2`, which renders the
 rows up to the end of that page; with JavaScript it fetches only the new page
@@ -277,12 +277,18 @@ auto-approve switch and the most recent listings, and **Students**
 Each view has a search box and a sort dropdown. Search matches every word, in
 any order, against the fields that view shows (name, student ID, program, email,
 listing title or seller), and the list updates as you type: `public/app.js`
-refetches the page after a 250 ms pause and swaps only the results area, so the
+refetches the page after a 300 ms pause and swaps only the results area, so the
 box keeps focus and no Enter press is needed. The URL updates with `replaceState`
 and the form still works normally without JavaScript. Sorting is per view —
 oldest/newest, name A-Z, program, student ID, price high/low or title — and the
 Students view adds Approved/Pending/Rejected/Disabled filters that keep the
 current search.
+
+The Queue and Students lists are paged in SQL: 20 accounts per request, with the
+search words, status filter and sort applied by the database and a
+Previous/Next pager carrying `?page=` (the last action's page is kept too).
+Search words are ANDed and each word is ORed across the view's columns, so
+"maria 2021" finds a student whose name and student number each hold one word.
 
 From **Students** an admin can disable or re-enable an account, create a
 password-reset link, save a recovery email, approve a rejected account, or delete

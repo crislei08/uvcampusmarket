@@ -146,6 +146,8 @@ test('search finds a listing older than the newest page', async () => {
   assert.equal(cardCount(html), 1);
   assert.match(html, /Rare Vintage Uniform Guide/);
   assert.match(html, /1 item\b/);
+  // Nothing left to load, so the button is not offered.
+  assert.match(html, /data-load-more[^>]*hidden/);
 });
 
 test('search text is cleaned so PostgREST syntax cannot break the query', async () => {

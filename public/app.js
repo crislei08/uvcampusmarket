@@ -162,7 +162,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const paint = (total, hasMore) => {
       if (listingCount) listingCount.textContent = `${total} ${total === 1 ? 'item' : 'items'}`;
-      if (emptyState) emptyState.hidden = total > 0;
+      if (emptyState) {
+        emptyState.textContent = state.q
+          ? 'No listings match your search.'
+          : state.category === 'all'
+            ? 'No listings yet. Be the first to post!'
+            : 'No listings in this category yet.';
+        emptyState.hidden = total > 0;
+      }
       if (clearSearchButton) clearSearchButton.hidden = !state.q;
       // Keep the no-JS form in step with the chip that is now active.
       setCategoryField();
@@ -218,7 +225,7 @@ document.addEventListener('DOMContentLoaded', () => {
       debounce = window.setTimeout(() => {
         state.q = searchInput.value.trim();
         refresh();
-      }, 250);
+      }, 300);
     });
     clearSearchButton?.addEventListener('click', () => {
       searchInput.value = '';
@@ -390,7 +397,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
     searchInput?.addEventListener('input', () => {
       clearTimeout(typingTimer);
-      typingTimer = setTimeout(refreshResults, 250);
+      typingTimer = setTimeout(refreshResults, 300);
     });
 
     sortSelect?.addEventListener('change', () => {

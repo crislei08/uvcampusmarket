@@ -169,6 +169,11 @@ browse.get('/home', async (c) => {
 
   const cards = renderListingCards(listings);
   const hasMore = page * PAGE_SIZE < total;
+  const emptyMessage = searchQuery
+    ? 'No listings match your search.'
+    : activeCategory === 'all'
+      ? 'No listings yet. Be the first to post!'
+      : 'No listings in this category yet.';
 
   // The fetch behind "Load more" only needs the cards; the totals travel in
   // headers so the page can update its counter and the button in place.
@@ -219,7 +224,7 @@ ${renderCategoryChips(activeCategory, searchQuery)}
     <section class="listing-grid" id="listing-grid" data-page="${page}" aria-live="polite">
 ${cards}
     </section>
-    <p class="empty-state"${total ? ' hidden' : ''}>${searchQuery || activeCategory !== 'all' ? 'No listings match your search.' : 'No listings yet. Be the first to post!'}</p>
+    <p class="empty-state"${total ? ' hidden' : ''}>${emptyMessage}</p>
     <a class="load-more" href="${e(browseUrl(filters, page + 1))}#listing-grid" data-load-more${hasMore ? '' : ' hidden'}>Load more listings</a>
 
     <button class="fab" type="button" data-route="/post" aria-label="Add listing">+</button>

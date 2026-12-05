@@ -20,18 +20,47 @@ function ilike(value, pattern) {
   return new RegExp(`^${source}$`, 'i').test(String(value ?? ''));
 }
 
-/** PostgREST's `or=(title.ilike.%x%,description.ilike.%x%)` group. */
+/** Splits on commas that are not inside a nested `and(...)`/`or(...)` group. */
+function splitTopLevel(text) {
+  const parts = [];
+  let depth = 0;
+  let current = '';
+  for (const char of text) {
+    if (char === '(') depth += 1;
+    if (char === ')') depth -= 1;
+    if (char === ',' && depth === 0) {
+      parts.push(current);
+      current = '';
+      continue;
+    }
+    current += char;
+  }
+  if (current) parts.push(current);
+  return parts;
+}
+
+/** One `column.operator.value` clause, or a nested `and(...)`/`or(...)` group. */
+function evalLogic(row, expression) {
+  const text = expression.trim();
+  const group = /^(and|or)\(([\s\S]*)\)$/.exec(text);
+  if (group) {
+    const results = splitTopLevel(group[2]).map((part) => evalLogic(row, part));
+    return group[1] === 'and' ? results.every(Boolean) : results.some(Boolean);
+  }
+
+  const [column, operator, ...rest] = text.split('.');
+  const wanted = rest.join('.');
+  const actual = row[column];
+  if (operator === 'ilike') return ilike(actual, wanted);
+  if (operator === 'eq') return String(actual) === wanted;
+  if (operator === 'is') return (actual === null ? 'null' : String(actual)) === wanted;
+  throw new Error(`mock-supabase: unsupported filter ${text}`);
+}
+
+/** PostgREST's `or=(title.ilike.%x%,and(a.ilike.%x%,b.ilike.%x%))` group. */
 function matchesOr(row, value) {
   const body = value.startsWith('(') && value.endsWith(')') ? value.slice(1, -1) : value;
-  return body.split(',').some((clause) => {
-    const [column, operator, ...rest] = clause.trim().split('.');
-    const wanted = rest.join('.');
-    const actual = row[column];
-    if (operator === 'ilike') return ilike(actual, wanted);
-    if (operator === 'eq') return String(actual) === wanted;
-    if (operator === 'is') return (actual === null ? 'null' : String(actual)) === wanted;
-    throw new Error(`mock-supabase: unsupported or() operator ${operator}`);
-  });
+  return splitTopLevel(body).some((part) => evalLogic(row, part));
 }
 
 function matches(row, params) {
