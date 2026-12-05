@@ -85,7 +85,22 @@ before(async () => {
   mock = createMockSupabase({
     tables: {
       users: [ADMIN, ...PENDING, ...APPROVED],
-      listings: [],
+      listings: [
+        {
+          id: 500,
+          seller_id: 100,
+          title: 'Calculus textbook',
+          category: 'books',
+          price: '250.00',
+          description: null,
+          contact_method: 'Messenger',
+          contact_details: 'approved.student',
+          image_path: null,
+          status: 'available',
+          is_flagged: false,
+          created_at: '2026-11-01T00:00:00Z',
+        },
+      ],
       listing_extra_images: [],
       listing_reviews: [],
       user_reviews: [],
@@ -153,6 +168,47 @@ test('search sends one or() filter per word and no nested logic', async () => {
   assert.equal(filters.length, 3);
   assert.equal(filters.some((filter) => /\b(and|or)\(/.test(filter)), false);
   assert.equal(params.has('and'), false);
+});
+
+test('the admin lists link to a profile with a way back', async () => {
+  const dashboard = await (await getAdmin('?view=dashboard')).text();
+  assert.match(dashboard, /\/profile\/100\?back=%2Fadmin%3Fview%3Ddashboard/);
+
+  const students = await (await getAdmin('?view=students&status=approved&page=2')).text();
+  // The back target keeps the filters and page the admin was looking at.
+  assert.match(
+    students,
+    /\/profile\/\d+\?back=%2Fadmin%3Fview%3Dstudents%26status%3Dapproved%26sort%3Dnewest%26page%3D2/,
+  );
+});
+
+test('a profile opened from the panel shows a back link to that list', async () => {
+  const back = encodeURIComponent('/admin?view=students&status=approved&page=2');
+  const response = await app.fetch(
+    new Request(`http://localhost/profile/100?back=${back}`, {
+      headers: { cookie: sessionCookie() },
+    }),
+    env,
+  );
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.match(html, /class="profile-back" href="\/admin\?view=students&amp;status=approved&amp;page=2"/);
+});
+
+test('a profile link without a safe back target falls back to the student list', async () => {
+  const response = await app.fetch(
+    new Request('http://localhost/profile/100?back=https%3A%2F%2Fevil.example%2Fsteal', {
+      headers: { cookie: sessionCookie() },
+    }),
+    env,
+  );
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  // A URL is not an app path, so the link falls back to the student list.
+  assert.match(html, /class="profile-back" href="\/admin\?view=students"/);
+  assert.doesNotMatch(html, /class="profile-back" href="[^"]*evil/);
 });
 
 test('a search with no matches explains the empty list', async () => {

@@ -612,6 +612,8 @@ admin.get('/admin', async (c) => {
       );
       for (const seller of sellerRows) sellerNames.set(Number(seller.id), seller.full_name);
     }
+    // Where the dashboard's profile links send the admin back to.
+    const dashboardBack = adminUrl({ view: 'dashboard', q: searchQuery, sort: dashboardSort });
     const recent = sortRows(
       recentRows
         .map((listing) => ({
@@ -665,7 +667,7 @@ ${recent.length === 0 ? `        <p class="queue-empty">${searchQuery ? 'No list
           <div class="admin-thumb"${photoStyle(row.image_path)} aria-hidden="true"></div>
           <div class="admin-listing-copy">
             <h3><a class="plain-link" href="/listing/${Number(row.id)}?from=admin">${e(row.title)}</a></h3>
-            <p>${e(row.full_name)} · ${e(peso(row.price))}</p>
+            <p><a class="plain-link" href="/profile/${Number(row.seller_id)}?back=${e(encodeURIComponent(dashboardBack))}">${e(row.full_name)}</a> · ${e(peso(row.price))}</p>
             <span class="listing-status">${e(row.status.charAt(0).toUpperCase() + row.status.slice(1))}</span>
           </div>
           <form class="listing-actions" method="post" action="/admin">
@@ -710,6 +712,14 @@ ${row.is_flagged
       'load student accounts',
     );
     students = studentPage;
+    // Profiles opened from here come back to this exact list.
+    const studentsBack = adminUrl({
+      view: 'students',
+      status: statusFilter,
+      q: searchQuery,
+      sort: studentSort,
+      page,
+    });
 
     let notice = null;
     const rawNotice = getCookie(c, RESET_NOTICE_COOKIE);
@@ -764,7 +774,7 @@ ${notice.code
       .map(
         (student) => `      <article class="student-account-card">
         <header class="queue-person">
-          <a class="student-profile-link" href="/profile/${Number(student.id)}" aria-label="View profile for ${e(student.full_name)}">
+          <a class="student-profile-link" href="/profile/${Number(student.id)}?back=${e(encodeURIComponent(studentsBack))}" aria-label="View profile for ${e(student.full_name)}">
             <div class="person-avatar" aria-hidden="true">${e(initial(student.full_name))}</div>
             <div class="person-copy">
               <h2>${e(student.full_name)}</h2>

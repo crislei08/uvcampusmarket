@@ -88,8 +88,9 @@ trigram indexes for the title/description search). The feed works without it but
 falls back to sequential scans.
 
 `supabase/migrations/009_admin_list_indexes.sql` does the same for the paged
-admin queue and student lists: `(role, status, …)` indexes for each sort, one
-for the Disabled filter, and trigram indexes on the searched user columns.
+admin queue and student lists: `(role, status, …)` indexes for the date, name
+and student-ID sorts, one for the Disabled filter, and trigram indexes on the
+name and student-number columns.
 
 `supabase/004_add_reach_contact.sql` adds the optional `users.reach_contact`
 column behind the "Where to reach me" field: a member fills it in from their own
@@ -294,6 +295,10 @@ Previous/Next pager carrying `?page=` (the last action's page is kept too).
 Each search word becomes its own `or(...)` filter (one per word, ANDed by
 PostgREST) across the view's columns, so "maria 2021" finds a student whose name
 and student number each hold one word.
+
+Opening a student from the dashboard or the Students list shows their ordinary
+profile with a **Back** link above it that returns to the exact list the admin
+left (same view, search, status filter, sort and page).
 
 From **Students** an admin can disable or re-enable an account, create a
 password-reset link, save a recovery email, approve a rejected account, or delete

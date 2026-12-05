@@ -322,9 +322,19 @@ async function handleProfilePost(c, user, profileRow) {
   return c.redirect(profileUrl);
 }
 
+// Admins open a member profile from the panel, so the page carries a back link
+// to the exact list they came from (view, filters, sort and page). Only app
+// paths are accepted, never a full URL.
+function profileBackHref(c, user, isOwnProfile) {
+  const requested = String(c.req.query('back') ?? '').trim();
+  if (/^\/(admin|home|my-listings)(?:[?#]|$)/.test(requested)) return requested;
+  return user.role === 'admin' && !isOwnProfile ? '/admin?view=students' : '/home';
+}
+
 async function renderProfile(c, user, profileRow) {
   const isOwnProfile = Number(profileRow.id) === Number(user.id);
   const profileUrl = isOwnProfile ? '/profile' : `/profile/${Number(profileRow.id)}`;
+  const backHref = profileBackHref(c, user, isOwnProfile);
   const csrf = await csrfField(c);
 
   const activeCount = await count(
@@ -542,7 +552,13 @@ ${[5, 4, 3, 2, 1]
     bodyPage: 'profile',
     pageCss: ['profile'],
     content: `  <main class="page-shell">
-    <header class="page-header">
+${isOwnProfile
+  ? ''
+  : `    <div class="page-back-row">
+      <a class="profile-back" href="${e(backHref)}">← Back</a>
+    </div>
+
+`}    <header class="page-header">
       <p class="eyebrow">${isOwnProfile ? 'Your account' : 'Campus member'}</p>
       <h1>${isOwnProfile ? 'My profile' : 'Member profile'}</h1>
     </header>

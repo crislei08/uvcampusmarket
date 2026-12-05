@@ -38,6 +38,34 @@ button {
   flex-direction: column;
 }
 
+.page-back-row {
+  padding: 2px 0 12px;
+}
+
+/* Back to the list an admin opened this profile from. */
+.profile-back {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.profile-back:hover {
+  border-color: var(--green);
+}
+
+.profile-back:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
 .page-header {
   padding: 3px 0 14px;
 }
