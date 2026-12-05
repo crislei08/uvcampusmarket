@@ -16,7 +16,7 @@
 .admin-eyebrow {
   margin: 0 0 2px;
   color: var(--green);
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   font-weight: 800;
   letter-spacing: 0.16em;
   text-transform: uppercase;
@@ -35,7 +35,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   white-space: nowrap;
   cursor: pointer;
 }
@@ -83,7 +83,7 @@
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.035);
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   white-space: nowrap;
 }
 
@@ -133,13 +133,13 @@
 .reset-link-notice p {
   margin: 7px 0 10px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
   line-height: 1.45;
 }
 
 .reset-link-notice .reset-link-help {
   margin-bottom: 0;
-  font-size: 0.68rem;
+  font-size: 0.8rem;
 }
 
 .reset-link-copy-row {
@@ -157,7 +157,7 @@
   background: rgba(17, 18, 20, 0.8);
   color: var(--text);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
 }
 
 .copy-reset-link,
@@ -168,7 +168,7 @@
   border-radius: 9px;
   background: rgba(46, 204, 113, 0.08);
   color: var(--green);
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -199,7 +199,7 @@
   background: transparent;
   color: var(--text);
   font: inherit;
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -218,7 +218,7 @@
   width: 100%;
   margin: 0;
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   text-align: right;
 }
 
@@ -230,7 +230,7 @@
   border-radius: 9px;
   background: rgba(240, 112, 98, 0.08);
   color: var(--danger);
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
   transition: background-color 150ms ease, border-color 150ms ease;
@@ -322,13 +322,13 @@
 
 .person-copy p {
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
 }
 
 .person-copy small {
   margin-top: 2px;
   color: var(--faint);
-  font-size: 0.63rem;
+  font-size: 0.8rem;
 }
 
 .pending-label {
@@ -348,7 +348,7 @@
   border-radius: 12px;
   background: #151515;
   color: var(--faint);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
 }
 
 .review-actions {
@@ -442,7 +442,7 @@
 
 .stat-card span {
   color: var(--muted);
-  font-size: 0.65rem;
+  font-size: 0.8rem;
 }
 
 .student-filters {
@@ -462,7 +462,7 @@
   border-radius: 999px;
   background: var(--surface);
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: 0.8rem;
   text-decoration: none;
 }
 
@@ -534,7 +534,7 @@
 .admin-listing-copy h3 {
   margin: 0;
   overflow: hidden;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -543,7 +543,7 @@
 .admin-listing-copy p {
   margin: 3px 0 4px;
   color: var(--muted);
-  font-size: 0.58rem;
+  font-size: 0.8rem;
 }
 
 .listing-status {
@@ -552,7 +552,7 @@
   border: 1px solid rgba(46, 204, 113, 0.26);
   border-radius: 99px;
   color: var(--green);
-  font-size: 0.55rem;
+  font-size: 0.8rem;
 }
 
 .listing-actions {
@@ -570,14 +570,14 @@
   border-radius: 9px;
   background: rgba(240, 112, 98, 0.06);
   color: var(--danger);
-  font-size: 0.65rem;
+  font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
 }
 
 .remove-button {
   min-height: 30px;
-  font-size: 0.58rem;
+  font-size: 0.8rem;
 }
 
 .admin-nav {
@@ -605,7 +605,7 @@
   border: 0;
   background: transparent;
   color: var(--faint);
-  font-size: 0.65rem;
+  font-size: 0.8rem;
   cursor: pointer;
   transition: color 150ms ease, background-color 150ms ease;
   text-align: center;
@@ -677,7 +677,7 @@
   .admin-tab {
     padding-right: 0;
     padding-left: 0;
-    font-size: 0.58rem;
+    font-size: 0.7rem;
   }
 }
 
@@ -792,7 +792,7 @@
   border-radius: 9px;
   background: rgba(46, 204, 113, 0.1);
   color: var(--green);
-  font-size: 0.7rem;
+  font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
   white-space: nowrap;
@@ -835,7 +835,7 @@
 
 .admin-toolbar-label {
   color: var(--faint);
-  font-size: 0.6rem;
+  font-size: 0.8rem;
   font-weight: 700;
   letter-spacing: 0.08em;
   text-transform: uppercase;
@@ -866,7 +866,7 @@
   background: rgba(46, 204, 113, 0.1);
   color: var(--green);
   font: inherit;
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   font-weight: 800;
   cursor: pointer;
 }
@@ -880,7 +880,7 @@
   align-items: center;
   min-height: 38px;
   color: var(--muted);
-  font-size: 0.72rem;
+  font-size: 0.8rem;
   text-decoration: none;
 }
 
@@ -899,7 +899,7 @@
 .admin-result-count {
   margin: 0 0 12px;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
 }
 
 /* Pager under the queue and student lists. */
@@ -918,14 +918,14 @@
 .admin-pager-count {
   margin: 0;
   color: var(--muted);
-  font-size: 0.75rem;
+  font-size: 0.8rem;
 }
 
 .admin-pager-links {
   display: flex;
   align-items: center;
   gap: 10px;
-  font-size: 0.75rem;
+  font-size: 0.8rem;
 }
 
 .admin-pager-page {
@@ -961,7 +961,7 @@
 .activity-intro {
   margin: 0 0 14px;
   color: var(--muted);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   line-height: 1.5;
 }
 
@@ -991,7 +991,7 @@
   margin: 2px 0 0;
   overflow: hidden;
   color: var(--muted);
-  font-size: 0.74rem;
+  font-size: 0.8rem;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -1000,7 +1000,7 @@
   flex: none;
   margin: 0;
   color: var(--faint);
-  font-size: 0.66rem;
+  font-size: 0.8rem;
   line-height: 1.5;
   text-align: right;
 }
@@ -1008,4 +1008,28 @@
 .activity-meta span {
   display: block;
   color: var(--muted);
+}
+
+/* Desktop: the admin panel uses the screen instead of a phone column. */
+@media (min-width: 900px) {
+  .admin-shell {
+    width: min(100%, 1180px);
+    padding: 30px 28px 124px;
+  }
+
+  .admin-header h1 {
+    font-size: 2.2rem;
+  }
+
+  .stats-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+
+  .admin-listings {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .admin-nav {
+    width: min(100%, 1180px);
+  }
 }

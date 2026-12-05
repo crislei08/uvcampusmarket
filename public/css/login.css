@@ -76,7 +76,7 @@
 }
 
 .panel-heading .eyebrow {
-  font-size: 0.66rem;
+  font-size: 0.8rem;
   letter-spacing: 0.18em;
   color: rgba(211, 214, 208, 0.72);
 }
@@ -265,7 +265,7 @@
   }
 
   .login_main_logo_text .eyebrow {
-    font-size: 0.64rem;
+    font-size: 0.8rem;
     letter-spacing: 0.1em;
   }
 
@@ -329,7 +329,7 @@
 .login-legal {
   margin: 18px 0 0;
   color: rgba(211, 214, 208, 0.62);
-  font-size: 0.78rem;
+  font-size: 0.8rem;
   line-height: 1.5;
 }
 

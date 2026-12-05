@@ -1,6 +1,3 @@
-/* Extra styles for the PHP version (loaded after each page's own CSS) */
-:root { --danger: #f07062; }
-
 .flash { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); font-size: 0.9rem; }
 .flash.success { color: var(--green); border-color: rgba(46, 204, 113, 0.35); background: rgba(46, 204, 113, 0.06); }
 .flash.error { color: var(--danger); border-color: rgba(240, 112, 98, 0.35); background: rgba(240, 112, 98, 0.06); }
@@ -26,7 +23,7 @@ button.profile-badge { border: 0; cursor: pointer; font: inherit; font-weight: 8
 .my-copy a { display: block; overflow: hidden; color: var(--text); font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .my-copy p { margin: 4px 0 0; color: var(--muted); font-size: 0.8rem; }
 .my-actions { display: flex; flex-direction: column; gap: 6px; }
-.my-actions button, .my-actions .edit-listing { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255, 255, 255, 0.04); color: var(--text); font: inherit; font-size: 0.75rem; font-weight: 700; cursor: pointer; }
+.my-actions button, .my-actions .edit-listing { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255, 255, 255, 0.04); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
 .my-actions .edit-listing { display: flex; align-items: center; justify-content: center; text-decoration: none; }
 .my-actions .danger { color: var(--danger); border-color: rgba(240, 112, 98, 0.3); }
 .my-actions button:focus-visible, .my-actions .edit-listing:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
@@ -37,8 +34,8 @@ button.profile-badge { border: 0; cursor: pointer; font: inherit; font-weight: 8
 .plain-link { color: inherit; text-decoration: none; }
 .contents-form { display: contents; }
 .admin-listing-copy h3 { font-size: 0.8rem; }
-.admin-listing-copy p { font-size: 0.7rem; }
-.listing-status { font-size: 0.65rem; }
+.admin-listing-copy p { font-size: 0.8rem; }
+.listing-status { font-size: 0.8rem; }
 .listing-actions { margin: 0; }
 
 

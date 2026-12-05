@@ -1,19 +1,40 @@
+/* The one colour palette for every page. Page stylesheets only read these
+   tokens; they never redefine them, so a colour change happens here once. */
 :root {
   color-scheme: dark;
   font-family: "Manrope", sans-serif;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
+
+  /* Surfaces */
   --base: #151515;
+  --bg: #151515;
   --surface: #1d1d1d;
   --surface-raised: #222;
-  --green: #2ecc71;
+  --input: rgba(26, 27, 29, 0.92);
+
+  /* Text */
+  --text: #f1f3ee;
+  --soft: rgba(241, 243, 238, 0.84);
+  --muted-strong: rgba(228, 232, 224, 0.88);
+  --muted: rgba(210, 214, 207, 0.78);
+  --faint: #8b8d86;
+
+  /* Accents */
+  --green: #5ef4a8;
+  --green-deep: #38d98d;
+  --green-soft: rgba(94, 244, 168, 0.14);
   --green-ink: #092313;
-  --text: #f1f1ed;
-  --muted: #a4a59e;
-  --faint: #71736e;
-  --line: rgba(255, 255, 255, 0.075);
   --danger: #f07062;
+  --line: rgba(255, 255, 255, 0.08);
+
+  /* Type: no page goes below 0.8rem for body or label text. */
+  --text-xs: 0.8rem;
+  --text-sm: 0.88rem;
+  --text-base: 1rem;
+
+  --shadow: rgba(0, 0, 0, 0.24);
   --shadow-raised:
     5px 5px 13px rgba(0, 0, 0, 0.58), -2px -2px 8px rgba(255, 255, 255, 0.035);
   --shadow-inset:
