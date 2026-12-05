@@ -51,7 +51,11 @@ const STUDENT_SORTS = {
   program: 'Program (A-Z)',
   'student-no': 'Student ID (A-Z)',
 };
-const SORTS_BY_VIEW = { queue: QUEUE_SORTS, dashboard: DASHBOARD_SORTS, students: STUDENT_SORTS };
+const ACTIVITY_SORTS = {
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+};
+const SORTS_BY_VIEW = { queue: QUEUE_SORTS, dashboard: DASHBOARD_SORTS, students: STUDENT_SORTS, activity: ACTIVITY_SORTS };
 
 // The audit log is read-only, so it only needs readable names for its actions.
 const ACTIVITY_ACTIONS = {
@@ -97,6 +101,10 @@ const LIST_ORDERS = {
     name: [['full_name', true], ['id', true]],
     program: [['program', true], ['full_name', true], ['id', true]],
     'student-no': [['student_no', true], ['full_name', true], ['id', true]],
+  },
+  activity: {
+    newest: [['created_at', false], ['id', false]],
+    oldest: [['created_at', true], ['id', true]],
   },
 };
 
@@ -596,6 +604,7 @@ admin.get('/admin', async (c) => {
   const queueSort = normalizeSort(sortParam, QUEUE_SORTS);
   const dashboardSort = normalizeSort(sortParam, DASHBOARD_SORTS);
   const studentSort = normalizeSort(sortParam, STUDENT_SORTS);
+  const activitySort = normalizeSort(sortParam, ACTIVITY_SORTS);
   const page = listPage(c.req.query('page'));
 
   // The header and the dashboard counter need the total number pending; the
@@ -720,15 +729,14 @@ ${adminPager({ view: 'dashboard', status: statusFilter, q: searchQuery, sort: da
     </section>`;
   } else if (view === 'activity') {
     const { from, to } = listRange(page);
+    let activityQuery = db(c.env)
+      .from('admin_actions')
+      .select('id,admin_id,action,target_user_id,target_listing_id,target_label,created_at', {
+        count: 'exact',
+      });
+    activityQuery = applySearch(activityQuery, ['action', 'target_label'], searchQuery);
     const { rows: activityRows, total: activityTotal } = await rowsAndCount(
-      db(c.env)
-        .from('admin_actions')
-        .select('id,admin_id,action,target_user_id,target_listing_id,target_label,created_at', {
-          count: 'exact',
-        })
-        .order('created_at', { ascending: false })
-        .order('id', { ascending: false })
-        .range(from, to),
+      applyOrder(activityQuery, LIST_ORDERS.activity[activitySort]).range(from, to),
       'load admin activity',
     );
 
@@ -775,8 +783,9 @@ ${adminPager({ view: 'dashboard', status: statusFilter, q: searchQuery, sort: da
 
     panel = `    <section class="admin-panel" aria-label="Admin activity">
       <p class="activity-intro">Every approve, reject, disable, reset, flag and removal an admin makes is recorded here, newest first.</p>
+${adminToolbar({ view: 'activity', status: statusFilter, q: searchQuery, sort: activitySort, options: ACTIVITY_SORTS, placeholder: 'Search action or target' })}
       <div id="admin-results" aria-live="polite">
-${activityRows.length === 0 ? '      <p class="queue-empty">No admin activity recorded yet.</p>\n' : ''}${activityRows
+${resultsNote(activityRows.length, activityTotal, searchQuery, 'actions')}${activityRows.length === 0 ? '      <p class="queue-empty">' + (searchQuery ? 'No actions match your search.' : 'No admin activity recorded yet.') + '</p>\n' : ''}${activityRows
       .map((entry) => {
         const actor = people.get(Number(entry.admin_id));
         const action = ACTIVITY_ACTIONS[entry.action] ?? String(entry.action).replace(/_/g, ' ');
@@ -789,7 +798,7 @@ ${activityRows.length === 0 ? '      <p class="queue-empty">No admin activity re
       </article>`;
       })
       .join('\n')}
-${adminPager({ view: 'activity', q: searchQuery, sort: '', page, total: activityTotal })}
+${adminPager({ view: 'activity', q: searchQuery, sort: activitySort, page, total: activityTotal })}
       </div>
     </section>`;
   } else if (view === 'students') {

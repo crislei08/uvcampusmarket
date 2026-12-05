@@ -37,9 +37,9 @@ body {
   place-items: center;
   overflow: hidden;
   border-radius: 15px;
-  border: 1px solid rgba(86, 240, 167, 0.45);
-  background: linear-gradient(135deg, rgba(36, 92, 62, 0.9), rgba(17, 25, 20, 0.95));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 12px 18px rgba(0, 0, 0, 0.2);
+  border: 1px solid color-mix(in srgb, var(--green) 45%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--green) 24%, var(--base)), color-mix(in srgb, var(--green) 6%, var(--base)));
+  box-shadow: inset 0 1px 0 var(--tint), 0 12px 18px rgba(0, 0, 0, 0.2);
 }
 
 .logo-badge img {
@@ -75,7 +75,7 @@ body {
   padding: 22px 24px 20px;
   border-radius: 20px;
   border: 1px solid var(--line);
-  background: rgba(23, 24, 25, 0.9);
+  background: var(--surface-card);
   box-shadow: 0 18px 42px rgba(0, 0, 0, 0.22);
 }
 
@@ -108,7 +108,7 @@ body {
 
 .form-stack label {
   display: block;
-  color: rgba(242, 240, 233, 0.94);
+  color: var(--text);
   font-size: 1rem;
   font-weight: 600;
 }
@@ -126,7 +126,7 @@ body {
   height: 52px;
   margin-top: 10px;
   padding: 0 16px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--tint);
   border-radius: 12px;
   background: var(--input);
   color: var(--text);
@@ -168,14 +168,14 @@ body {
 }
 
 .form-stack input::placeholder {
-  color: rgba(176, 181, 173, 0.7);
+  color: var(--faint);
   font-weight: 500;
 }
 
 .form-stack input:focus {
   outline: none;
-  border-color: rgba(86, 240, 167, 0.7);
-  box-shadow: 0 0 0 3px rgba(86, 240, 167, 0.1), inset 0 2px 10px rgba(0, 0, 0, 0.22);
+  border-color: color-mix(in srgb, var(--green) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 10%, transparent), inset 0 2px 10px rgba(0, 0, 0, 0.22);
 }
 
 .upload-box {
@@ -186,9 +186,9 @@ body {
   gap: 8px;
   min-height: 152px;
   margin-top: 10px;
-  border: 1px dashed rgba(255, 255, 255, 0.18);
+  border: 1px dashed var(--line-strong);
   border-radius: 12px;
-  background: rgba(255, 255, 255, 0.01);
+  background: var(--tint);
   text-align: center;
   color: var(--muted-strong);
   cursor: pointer;
@@ -204,7 +204,7 @@ body {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: rgba(86, 240, 167, 0.12);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
   color: var(--green);
   font-size: 2rem;
   line-height: 1;
@@ -227,13 +227,13 @@ body {
   margin-top: 8px;
   border: none;
   border-radius: 14px;
-  background: linear-gradient(135deg, #6cf7b7, #4fe69b);
-  color: rgba(7, 22, 12, 0.88);
+  background: linear-gradient(135deg, var(--green), var(--green-deep));
+  color: var(--green-ink);
   font: inherit;
   font-weight: 800;
   letter-spacing: -0.03em;
   cursor: pointer;
-  box-shadow: 0 12px 22px rgba(79, 230, 155, 0.16);
+  box-shadow: 0 12px 22px color-mix(in srgb, var(--green) 16%, transparent);
 }
 
 .primary-btn:hover {

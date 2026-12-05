@@ -12,7 +12,12 @@
   --bg: #151515;
   --surface: #1d1d1d;
   --surface-raised: #222;
+  --surface-card: #17191b;
+  --surface-sunken: #101214;
+  --surface-glass: rgba(25, 25, 25, 0.98);
   --input: rgba(26, 27, 29, 0.92);
+  --tint: rgba(255, 255, 255, 0.04);
+  --scrim: rgba(8, 9, 9, 0.78);
 
   /* Text */
   --text: #f1f3ee;
@@ -27,7 +32,13 @@
   --green-soft: rgba(94, 244, 168, 0.14);
   --green-ink: #092313;
   --danger: #f07062;
+  --danger-bright: #ff8d84;
+  --warn: #e5be60;
+  --gold: #ffd166;
+
+  /* Lines */
   --line: rgba(255, 255, 255, 0.08);
+  --line-strong: rgba(255, 255, 255, 0.18);
 
   /* Type: no page goes below 0.8rem for body or label text. */
   --text-xs: 0.8rem;

@@ -10,7 +10,7 @@
   font-size: 0.8rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(211, 214, 208, 0.72);
+  color: var(--muted);
 }
 
 .legal-header h1 {
@@ -28,7 +28,7 @@
 
 .legal-intro {
   margin: 20px 0 28px;
-  color: rgba(231, 235, 228, 0.86);
+  color: var(--muted-strong);
   font-size: 1rem;
   line-height: 1.6;
 }
@@ -46,7 +46,7 @@
 
 .legal-section p,
 .legal-section li {
-  color: rgba(231, 235, 228, 0.82);
+  color: var(--muted-strong);
   font-size: 0.94rem;
   line-height: 1.65;
 }

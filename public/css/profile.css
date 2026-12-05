@@ -37,7 +37,7 @@ button {
   padding: 0 14px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--tint);
   color: var(--text);
   font-size: 0.82rem;
   font-weight: 700;
@@ -79,7 +79,7 @@ button {
   padding: 18px 18px 16px;
   border-radius: 20px;
   border: 1px solid var(--line);
-  background: rgba(22, 24, 26, 0.9);
+  background: var(--surface-card);
   box-shadow: 0 12px 26px rgba(0, 0, 0, 0.2);
 }
 
@@ -96,8 +96,8 @@ button {
   display: grid;
   place-items: center;
   border-radius: 50%;
-  background: linear-gradient(135deg, #4ae39c, #34c77f);
-  color: rgba(8, 20, 14, 0.9);
+  background: linear-gradient(135deg, var(--green), var(--green-deep));
+  color: var(--green-ink);
   font-size: 2rem;
   font-weight: 800;
 }
@@ -111,7 +111,7 @@ button {
 
 .avatar-trigger:focus-visible,
 .profile-menu-trigger:focus-visible {
-  outline: 2px solid #69e7a6;
+  outline: 2px solid var(--green);
   outline-offset: 3px;
 }
 
@@ -135,9 +135,9 @@ button {
   width: 27px;
   height: 27px;
   padding: 0 0 6px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
+  border: 1px solid var(--line-strong);
   border-radius: 50%;
-  background: #222629;
+  background: var(--surface-raised);
   color: var(--text);
   font-size: 1.1rem;
   line-height: 1;
@@ -151,7 +151,7 @@ button {
   padding: 18px;
   border: 1px solid var(--line);
   border-radius: 18px;
-  background: rgba(22, 24, 26, 0.9);
+  background: var(--surface-card);
 }
 
 .profile-bio-panel h2,
@@ -191,15 +191,15 @@ button {
   margin: auto;
   padding: 22px;
   overflow-y: auto;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  border: 1px solid var(--line-strong);
   border-radius: 20px;
-  background: #17191b;
+  background: var(--surface-card);
   color: var(--text);
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55);
 }
 
 .profile-edit-dialog::backdrop {
-  background: rgba(0, 0, 0, 0.68);
+  background: var(--scrim);
   backdrop-filter: blur(3px);
 }
 
@@ -221,7 +221,7 @@ button {
   height: 36px;
   border: 1px solid var(--line);
   border-radius: 50%;
-  background: rgba(255, 255, 255, 0.05);
+  background: var(--tint);
   color: var(--text);
   font-size: 1.5rem;
   cursor: pointer;
@@ -267,7 +267,7 @@ button {
   padding: 0 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(17, 18, 20, 0.8);
+  background: var(--surface-sunken);
   color: var(--soft);
   cursor: pointer;
 }
@@ -288,7 +288,7 @@ button {
   resize: vertical;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(17, 18, 20, 0.8);
+  background: var(--surface-sunken);
   color: var(--text);
   font: inherit;
 }
@@ -316,7 +316,7 @@ button {
   padding: 0 76px 0 12px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(17, 18, 20, 0.8);
+  background: var(--surface-sunken);
   color: var(--text);
   font: inherit;
 }
@@ -368,16 +368,16 @@ button {
 
 .profile-photo-submit,
 .feedback-submit {
-  border: 1px solid rgba(94, 244, 168, 0.4);
+  border: 1px solid color-mix(in srgb, var(--green) 40%, transparent);
   background: var(--green);
-  color: #0c2015;
+  color: var(--green-ink);
 }
 
 .profile-photo-remove {
   width: auto;
   margin-top: 10px;
-  border: 1px solid rgba(255, 109, 99, 0.4);
-  background: rgba(255, 109, 99, 0.08);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  background: color-mix(in srgb, var(--danger) 8%, transparent);
   color: var(--danger);
 }
 
@@ -398,7 +398,7 @@ button {
 }
 
 .feedback-average strong {
-  color: #ffd166;
+  color: var(--gold);
   font-size: 1.05rem;
 }
 
@@ -421,7 +421,7 @@ button {
   padding: 15px;
   border: 1px solid var(--line);
   border-radius: 14px;
-  background: rgba(17, 18, 20, 0.55);
+  background: color-mix(in srgb, var(--surface-sunken) 55%, transparent);
 }
 
 .feedback-form h3 {
@@ -462,14 +462,14 @@ button {
 }
 
 .rating-options label > span:first-of-type {
-  color: #676a66;
+  color: var(--faint);
   font-size: 1.8rem;
   line-height: 1;
 }
 
 .rating-options label.is-selected > span:first-of-type,
 .rating-options label:hover > span:first-of-type {
-  color: #ffd166;
+  color: var(--gold);
 }
 
 .rating-options input:focus-visible + span {
@@ -495,7 +495,7 @@ button {
   resize: vertical;
   border: 1px solid var(--line);
   border-radius: 10px;
-  background: rgba(17, 18, 20, 0.8);
+  background: var(--surface-sunken);
   color: var(--text);
   font: inherit;
 }
@@ -510,7 +510,7 @@ button {
   padding: 13px;
   border: 1px solid var(--line);
   border-radius: 13px;
-  background: rgba(255, 255, 255, 0.025);
+  background: var(--tint);
   overflow-wrap: anywhere;
 }
 
@@ -563,7 +563,7 @@ button {
 
 .feedback-stars {
   margin-top: 8px;
-  color: #ffd166;
+  color: var(--gold);
   letter-spacing: 0.08em;
 }
 
@@ -613,7 +613,7 @@ button {
 
 .meta,
 .student-id {
-  color: rgba(221, 225, 219, 0.75);
+  color: var(--muted);
   font-size: 0.92rem;
 }
 
@@ -640,7 +640,7 @@ button {
   padding: 18px 10px 12px;
   border-radius: 18px;
   border: 1px solid var(--line);
-  background: rgba(24, 25, 27, 0.9);
+  background: var(--surface-card);
 }
 
 .stat-number {
@@ -651,7 +651,7 @@ button {
 }
 
 .stat-label {
-  color: rgba(214, 218, 212, 0.7);
+  color: var(--muted);
   font-size: 0.8rem;
   text-align: center;
 }
@@ -671,7 +671,7 @@ button {
   padding: 18px 18px;
   border-radius: 14px;
   border: 1px solid var(--line);
-  background: rgba(22, 24, 26, 0.9);
+  background: var(--surface-card);
   font-size: 1.05rem;
   font-weight: 600;
 }
@@ -688,20 +688,20 @@ button {
 }
 
 .sub {
-  color: rgba(224, 228, 223, 0.7);
+  color: var(--muted);
   font-size: 0.8rem;
 }
 
 .arrow {
-  color: rgba(224, 228, 223, 0.7);
+  color: var(--muted);
 }
 
 .signout {
   min-height: 52px;
   border: none;
   border-radius: 14px;
-  background: rgba(255, 255, 255, 0.04);
-  border: 1px solid rgba(255, 109, 99, 0.4);
+  background: var(--tint);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
   color: var(--danger);
   font: inherit;
   font-weight: 700;
@@ -716,7 +716,7 @@ button {
   gap: 8px;
   margin-top: auto;
   padding-top: 12px;
-  background: rgba(17, 18, 20, 0.96);
+  background: var(--surface-sunken);
   border-top: 1px solid var(--line);
 }
 
@@ -729,7 +729,7 @@ button {
   min-height: 66px;
   border: none;
   background: transparent;
-  color: rgba(214, 219, 213, 0.72);
+  color: var(--muted);
   cursor: pointer;
 }
 
@@ -759,7 +759,7 @@ button {
 .recovery-email-form input,
 .contact-form input {
   padding: 10px 12px;
-  border: 1px solid rgba(21, 21, 21, 0.18);
+  border: 1px solid color-mix(in srgb, var(--base) 18%, transparent);
   border-radius: 10px;
   font: inherit;
   font-size: 0.92rem;

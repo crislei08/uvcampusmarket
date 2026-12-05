@@ -1,13 +1,13 @@
 .flash { margin: 0 0 14px; padding: 12px 14px; border-radius: 12px; border: 1px solid var(--line); font-size: 0.9rem; }
-.flash.success { color: var(--green); border-color: rgba(46, 204, 113, 0.35); background: rgba(46, 204, 113, 0.06); }
-.flash.error { color: var(--danger); border-color: rgba(240, 112, 98, 0.35); background: rgba(240, 112, 98, 0.06); }
+.flash.success { color: var(--green); border-color: color-mix(in srgb, var(--green) 35%, transparent); background: color-mix(in srgb, var(--green) 6%, transparent); }
+.flash.error { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 35%, transparent); background: color-mix(in srgb, var(--danger) 6%, transparent); }
 
-.form-error { margin: 0; min-height: 1.2em; color: #ff8d84; font-size: 0.9rem; }
-.field-error { margin-top: 8px; color: #ff8d84; font-size: 0.82rem; font-weight: 500; }
+.form-error { margin: 0; min-height: 1.2em; color: var(--danger-bright); font-size: 0.9rem; }
+.field-error { margin-top: 8px; color: var(--danger-bright); font-size: 0.82rem; font-weight: 500; }
 
 a.listing-card { color: inherit; text-decoration: none; }
-.card-image.no-photo { background-image: none; background-color: #1d1d1d; }
-.status-pill.sold { color: #ff8d84; border-color: rgba(255, 141, 132, 0.45); background: rgba(255, 141, 132, 0.12); }
+.card-image.no-photo { background-image: none; background-color: var(--surface); }
+.status-pill.sold { color: var(--danger-bright); border-color: color-mix(in srgb, var(--danger-bright) 45%, transparent); background: color-mix(in srgb, var(--danger-bright) 12%, transparent); }
 
 a.row-link { color: inherit; text-decoration: none; }
 .signout-form { display: contents; }
@@ -17,15 +17,15 @@ button.profile-badge { border: 0; cursor: pointer; font: inherit; font-weight: 8
 .status-card .panel-heading { margin-bottom: 18px; }
 
 .my-list { display: grid; gap: 10px; align-content: start; flex: 1; padding-bottom: 16px; }
-.my-item { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: rgba(22, 24, 26, 0.9); }
-.my-thumb { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 10px; background: #1d1d1d center / cover no-repeat; }
+.my-item { display: flex; align-items: center; gap: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface-card); }
+.my-thumb { flex: 0 0 64px; width: 64px; height: 64px; border-radius: 10px; background: var(--surface) center / cover no-repeat; }
 .my-copy { flex: 1; min-width: 0; }
 .my-copy a { display: block; overflow: hidden; color: var(--text); font-weight: 700; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
 .my-copy p { margin: 4px 0 0; color: var(--muted); font-size: 0.8rem; }
 .my-actions { display: flex; flex-direction: column; gap: 6px; }
-.my-actions button, .my-actions .edit-listing { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: rgba(255, 255, 255, 0.04); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
+.my-actions button, .my-actions .edit-listing { min-height: 34px; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--tint); color: var(--text); font: inherit; font-size: 0.8rem; font-weight: 700; cursor: pointer; }
 .my-actions .edit-listing { display: flex; align-items: center; justify-content: center; text-decoration: none; }
-.my-actions .danger { color: var(--danger); border-color: rgba(240, 112, 98, 0.3); }
+.my-actions .danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 30%, transparent); }
 .my-actions button:focus-visible, .my-actions .edit-listing:focus-visible { outline: 2px solid var(--green); outline-offset: 2px; }
 
 .id-preview { overflow: hidden; }
@@ -50,7 +50,7 @@ button.profile-badge { border: 0; cursor: pointer; font: inherit; font-weight: 8
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 .confirm-dialog::backdrop {
-  background: rgba(8, 9, 9, 0.72);
+  background: var(--scrim);
   backdrop-filter: blur(4px);
 }
 .confirm-dialog-body {
@@ -86,7 +86,7 @@ button.profile-badge { border: 0; cursor: pointer; font: inherit; font-weight: 8
   color: var(--muted);
 }
 .confirm-cancel:hover {
-  border-color: rgba(255, 255, 255, 0.18);
+  border-color: var(--line-strong);
   color: var(--text);
 }
 .confirm-ok {

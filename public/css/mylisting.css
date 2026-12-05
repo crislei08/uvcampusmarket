@@ -41,7 +41,7 @@ button {
   font-size: 0.8rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(220, 224, 218, 0.74);
+  color: var(--muted);
   justify-self: start;
 }
 
@@ -57,9 +57,9 @@ button {
   justify-self: end;
   padding: 8px 14px;
   border-radius: 999px;
-  background: rgba(255, 255, 255, 0.04);
+  background: var(--tint);
   border: 1px solid var(--line);
-  color: rgba(240, 244, 238, 0.76);
+  color: var(--muted);
   font-size: 0.8rem;
   line-height: 1;
 }
@@ -81,9 +81,9 @@ button {
   display: grid;
   place-items: center;
   border-radius: 12px;
-  border: 2px solid rgba(94, 244, 168, 0.82);
-  background: rgba(94, 244, 168, 0.02);
-  box-shadow: inset 0 0 0 1px rgba(94, 244, 168, 0.1);
+  border: 2px solid color-mix(in srgb, var(--green) 82%, transparent);
+  background: color-mix(in srgb, var(--green) 2%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 10%, transparent);
 }
 
 .empty-icon::before {
@@ -91,9 +91,9 @@ button {
   display: block;
   width: 28px;
   height: 28px;
-  border: 3px solid rgba(94, 244, 168, 0.9);
-  background: rgba(94, 244, 168, 0.12);
-  box-shadow: inset 0 0 0 1px rgba(94, 244, 168, 0.08);
+  border: 3px solid color-mix(in srgb, var(--green) 90%, transparent);
+  background: color-mix(in srgb, var(--green) 12%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--green) 8%, transparent);
 }
 
 .empty-icon span {
@@ -113,7 +113,7 @@ button {
 
 .empty-state p {
   margin: 0;
-  color: rgba(214, 219, 213, 0.75);
+  color: var(--muted);
   font-size: 1.02rem;
 }
 
@@ -125,7 +125,7 @@ button {
   min-height: 72px;
   padding-top: 10px;
   border-top: 1px solid var(--line);
-  background: rgba(17, 18, 20, 0.95);
+  background: var(--surface-sunken);
 }
 
 .nav-item {
@@ -137,7 +137,7 @@ button {
   min-height: 62px;
   border: none;
   background: transparent;
-  color: rgba(214, 219, 213, 0.72);
+  color: var(--muted);
   cursor: pointer;
   font-size: 0.82rem;
 }

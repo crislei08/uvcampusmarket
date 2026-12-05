@@ -25,9 +25,9 @@
   flex-shrink: 0;
   overflow: hidden;
   border-radius: 15px;
-  border: 1px solid rgba(64, 216, 121, 0.38);
-  background: linear-gradient(135deg, rgba(45, 93, 63, 0.9), rgba(16, 27, 20, 0.95));
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 8px 18px rgba(0, 0, 0, 0.25);
+  border: 1px solid color-mix(in srgb, var(--green) 38%, transparent);
+  background: linear-gradient(135deg, color-mix(in srgb, var(--green) 24%, var(--base)), color-mix(in srgb, var(--green) 6%, var(--base)));
+  box-shadow: inset 0 1px 0 var(--tint), 0 8px 18px rgba(0, 0, 0, 0.25);
 }
 
 .logo-mark img {
@@ -45,7 +45,7 @@
 
 .eyebrow {
   margin: 0;
-  color: rgba(211, 214, 208, 0.72);
+  color: var(--muted);
   font-size: 0.8rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
@@ -65,9 +65,9 @@
 
 .login_card {
   padding: 28px 28px 24px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--tint);
   border-radius: 20px;
-  background: rgba(23, 23, 25, 0.9);
+  background: var(--surface-card);
   box-shadow: 0 20px 45px rgba(0, 0, 0, 0.28);
 }
 
@@ -78,7 +78,7 @@
 .panel-heading .eyebrow {
   font-size: 0.8rem;
   letter-spacing: 0.18em;
-  color: rgba(211, 214, 208, 0.72);
+  color: var(--muted);
 }
 
 .panel-heading h2 {
@@ -90,7 +90,7 @@
 
 .panel-heading p:last-child {
   margin: 0;
-  color: rgba(231, 235, 228, 0.8);
+  color: var(--muted-strong);
   font-size: 1.1rem;
   font-weight: 400;
 }
@@ -103,7 +103,7 @@
 
 .form-stack label {
   display: block;
-  color: rgba(240, 242, 237, 0.9);
+  color: var(--text);
   font-size: 0.97rem;
   font-weight: 600;
 }
@@ -121,9 +121,9 @@
   height: 52px;
   margin-top: 10px;
   padding: 0 16px;
-  border: 1px solid rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--tint);
   border-radius: 12px;
-  background: rgba(28, 29, 31, 0.8);
+  background: var(--input);
   color: var(--text);
   font: inherit;
   box-shadow: inset 0 2px 10px rgba(0, 0, 0, 0.22);
@@ -151,7 +151,7 @@
   border: 0;
   border-radius: 6px;
   background: transparent;
-  color: #69e7a6;
+  color: var(--green);
   font: inherit;
   font-size: 0.82rem;
   font-weight: 800;
@@ -159,19 +159,19 @@
 }
 
 .password-visibility-toggle:focus-visible {
-  outline: 2px solid #69e7a6;
+  outline: 2px solid var(--green);
   outline-offset: 2px;
 }
 
 .form-stack input::placeholder {
-  color: rgba(180, 186, 177, 0.65);
+  color: var(--faint);
   font-weight: 500;
 }
 
 .form-stack input:focus {
   outline: none;
-  border-color: rgba(93, 244, 160, 0.7);
-  box-shadow: 0 0 0 3px rgba(93, 244, 160, 0.12), inset 0 2px 10px rgba(0, 0, 0, 0.18);
+  border-color: color-mix(in srgb, var(--green) 70%, transparent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--green) 12%, transparent), inset 0 2px 10px rgba(0, 0, 0, 0.18);
 }
 
 .button {
@@ -190,9 +190,9 @@
 }
 
 .button-primary {
-  color: rgba(6, 20, 11, 0.9);
-  background: linear-gradient(135deg, #5af5a6, #44d98d);
-  box-shadow: 0 12px 24px rgba(64, 216, 121, 0.18);
+  color: var(--green-ink);
+  background: linear-gradient(135deg, var(--green), var(--green-deep));
+  box-shadow: 0 12px 24px color-mix(in srgb, var(--green) 18%, transparent);
 }
 
 .button-primary:hover {
@@ -202,12 +202,12 @@
 .auth-switch {
   margin: 18px 0 0;
   text-align: center;
-  color: rgba(234, 238, 232, 0.8);
+  color: var(--muted-strong);
   font-size: 0.96rem;
 }
 
 .text-button {
-  color: #69e7a6;
+  color: var(--green);
   text-decoration: none;
   font-weight: 600;
 }
@@ -224,20 +224,20 @@
 
 .password-recovery a:focus-visible {
   border-radius: 4px;
-  outline: 2px solid #69e7a6;
+  outline: 2px solid var(--green);
   outline-offset: 3px;
 }
 
 .demo-note {
   margin: 18px 0 0;
-  color: rgba(201, 205, 197, 0.78);
+  color: var(--muted);
   font-size: 0.95rem;
   line-height: 1.5;
   text-align: center;
 }
 
 .demo-note span {
-  color: #61e0a6;
+  color: var(--green);
   font-weight: 700;
 }
 
@@ -328,7 +328,7 @@
 
 .login-legal {
   margin: 18px 0 0;
-  color: rgba(211, 214, 208, 0.62);
+  color: var(--muted);
   font-size: 0.8rem;
   line-height: 1.5;
 }

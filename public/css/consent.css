@@ -7,7 +7,7 @@
   place-items: center;
   padding: 20px;
   overflow-y: auto;
-  background: rgba(8, 9, 9, 0.78);
+  background: var(--scrim);
   backdrop-filter: blur(6px);
 }
 
@@ -15,9 +15,9 @@
   width: min(100%, 460px);
   margin: auto;
   padding: 24px;
-  border: 1px solid rgba(255, 255, 255, 0.1);
+  border: 1px solid var(--line-strong);
   border-radius: 20px;
-  background: #17191b;
+  background: var(--surface-card);
   box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
 }
 
@@ -26,7 +26,7 @@
   font-size: 0.8rem;
   letter-spacing: 0.18em;
   text-transform: uppercase;
-  color: rgba(211, 214, 208, 0.72);
+  color: var(--muted);
 }
 
 .consent-card h2 {
@@ -38,7 +38,7 @@
 
 .consent-card p {
   margin: 0 0 12px;
-  color: rgba(231, 235, 228, 0.82);
+  color: var(--muted-strong);
   font-size: 0.92rem;
   line-height: 1.55;
 }
@@ -46,7 +46,7 @@
 .consent-card ul {
   margin: 0 0 12px;
   padding-left: 18px;
-  color: rgba(231, 235, 228, 0.82);
+  color: var(--muted-strong);
   font-size: 0.92rem;
   line-height: 1.55;
 }
