@@ -111,13 +111,16 @@ function mailFailureNote(mailed) {
   return '';
 }
 
-async function logAction(env, adminId, action, userId = null, listingId = null) {
+async function logAction(env, adminId, action, userId = null, listingId = null, label = null) {
   await rows(
     db(env).from('admin_actions').insert({
       admin_id: adminId,
       action,
       target_user_id: userId,
       target_listing_id: listingId,
+      // target_user_id has no foreign key, so a deletion would leave only a
+      // dangling id: keep a readable snapshot of who the row was about.
+      target_label: label,
     }).select('id'),
     'log admin action',
   );
@@ -231,7 +234,7 @@ admin.post('/admin', async (c) => {
     const target = await row(
       db(c.env)
         .from('users')
-        .select('id,student_id_path,profile_image_path')
+        .select('id,full_name,student_no,student_id_path,profile_image_path')
         .eq('id', id)
         .eq('role', 'student')
         .limit(1),
@@ -265,8 +268,9 @@ admin.post('/admin', async (c) => {
     if (removed.length > 0) {
       // The account is already gone, so a missing 'delete_user' constraint (see
       // migrations/006) must not turn a finished deletion into a 500 page.
+      const label = `${target.full_name}${target.student_no ? ` (${target.student_no})` : ''}`;
       try {
-        await logAction(c.env, adminId, 'delete_user', id);
+        await logAction(c.env, adminId, 'delete_user', id, null, label);
       } catch (error) {
         console.error('Could not record the deleted account in admin_actions.', error);
       }

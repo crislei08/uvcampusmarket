@@ -72,11 +72,15 @@ Two files in `supabase/` are the source of truth:
 Apply them in **Supabase → SQL Editor**: run `schema.sql` first, then (only if
 you want the sample data) `seed.sql`. Both are safe to re-run.
 
+Two migrations make account deletions auditable:
 `supabase/migrations/006_admin_action_delete_user.sql` widens the
-`admin_actions.action` check constraint so an account deletion can be recorded
-as `delete_user`. Run it once in the SQL editor of both the production and
-preview projects; until then the Worker still deletes the account and only logs
-a warning instead of writing the audit row.
+`admin_actions.action` check constraint so a deletion can be recorded as
+`delete_user`, and `supabase/migrations/007_admin_actions_target_label.sql` adds
+`admin_actions.target_label`, the readable name and student number kept alongside
+the id. The id needs a snapshot because `target_user_id` has no foreign key and
+would otherwise dangle once the account is gone. Run both once in the SQL editor
+of the production and preview projects; until then the Worker still deletes the
+account and only logs a warning instead of writing the audit row.
 
 `supabase/004_add_reach_contact.sql` adds the optional `users.reach_contact`
 column behind the "Where to reach me" field: a member fills it in from their own
@@ -260,8 +264,8 @@ reviews, and their listings stop showing. Deleting removes the account, its
 listings, photos, reviews and reset links (the foreign keys cascade), so it is
 offered only for rejected or already-disabled accounts. Every approve, reject,
 disable, enable, reset, flag and removal is written to `admin_actions`; deletions
-are recorded once `supabase/migrations/006_admin_action_delete_user.sql` has been
-applied.
+are recorded once migrations `006` (allow `delete_user`) and `007` (snapshot the
+target's name and student number) have been applied.
 
 ## Notes and differences
 

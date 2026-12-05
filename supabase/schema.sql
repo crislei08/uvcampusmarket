@@ -135,6 +135,9 @@ create table if not exists public.admin_actions (
     )),
   target_user_id bigint,
   target_listing_id bigint,
+  -- Readable snapshot of the target, kept because target_user_id has no foreign
+  -- key and therefore dangles once that account is deleted.
+  target_label text,
   created_at timestamptz not null default now()
 );
 
