@@ -31,6 +31,76 @@ const STUDENT_FILTERS = {
   disabled: 'Disabled',
 };
 
+const QUEUE_SORTS = {
+  oldest: 'Oldest first',
+  newest: 'Newest first',
+  name: 'Name (A-Z)',
+  program: 'Program (A-Z)',
+};
+const DASHBOARD_SORTS = {
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+  'price-high': 'Price (high to low)',
+  'price-low': 'Price (low to high)',
+  title: 'Title (A-Z)',
+};
+const STUDENT_SORTS = {
+  newest: 'Newest first',
+  oldest: 'Oldest first',
+  name: 'Name (A-Z)',
+  program: 'Program (A-Z)',
+  'student-no': 'Student ID (A-Z)',
+};
+const SORTS_BY_VIEW = { queue: QUEUE_SORTS, dashboard: DASHBOARD_SORTS, students: STUDENT_SORTS };
+
+function normalizeSearch(raw) {
+  return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
+}
+
+function normalizeSort(raw, options) {
+  const key = String(raw ?? '');
+  return Object.prototype.hasOwnProperty.call(options, key) ? key : Object.keys(options)[0];
+}
+
+function searchTerms(query) {
+  return normalizeSearch(query).toLowerCase().split(' ').filter(Boolean);
+}
+
+function matchesTerms(values, terms) {
+  if (terms.length === 0) return true;
+  const haystack = values.map((value) => String(value ?? '').toLowerCase()).join(' ');
+  return terms.every((term) => haystack.includes(term));
+}
+
+function compareText(a, b) {
+  return String(a ?? '').localeCompare(String(b ?? ''), 'en', { sensitivity: 'base' });
+}
+
+function compareDate(a, b) {
+  return new Date(a ?? 0).getTime() - new Date(b ?? 0).getTime();
+}
+
+function sortRows(items, sort) {
+  const list = [...items];
+  if (sort === 'oldest') list.sort((a, b) => compareDate(a.created_at, b.created_at));
+  else if (sort === 'newest') list.sort((a, b) => compareDate(b.created_at, a.created_at));
+  else if (sort === 'name') list.sort((a, b) => compareText(a.full_name, b.full_name));
+  else if (sort === 'program')
+    list.sort((a, b) => compareText(a.program, b.program) || compareText(a.full_name, b.full_name));
+  else if (sort === 'student-no')
+    list.sort((a, b) => compareText(a.student_no, b.student_no) || compareText(a.full_name, b.full_name));
+  else if (sort === 'title') list.sort((a, b) => compareText(a.title, b.title));
+  else if (sort === 'price-high') list.sort((a, b) => Number(b.price ?? 0) - Number(a.price ?? 0));
+  else if (sort === 'price-low') list.sort((a, b) => Number(a.price ?? 0) - Number(b.price ?? 0));
+  return list;
+}
+
+// Empty form inputs that keep the current search and sort after an action.
+function keepFields(query, sort, indent) {
+  const pad = ' '.repeat(indent);
+  return `${pad}<input type="hidden" name="q" value="${e(query)}">\n${pad}<input type="hidden" name="sort" value="${e(sort)}">\n`;
+}
+
 function mailFailureNote(mailed) {
   const reason = String(mailed?.reason ?? '');
   if (reason === 'not-configured') return ' (email delivery is not configured)';
@@ -53,8 +123,45 @@ async function logAction(env, adminId, action, userId = null, listingId = null) 
   );
 }
 
-function viewUrl(view, statusFilter) {
-  return `/admin?view=${view}${view === 'students' ? `&status=${encodeURIComponent(statusFilter)}` : ''}`;
+function adminUrl({ view, status = 'all', q = '', sort = '' }) {
+  const params = new URLSearchParams({ view });
+  if (view === 'students') params.set('status', status);
+  if (q) params.set('q', q);
+  if (sort) params.set('sort', sort);
+  return `/admin?${params.toString()}`;
+}
+
+function adminToolbar({ view, status, q, sort, options, placeholder }) {
+  const statusField =
+    view === 'students' ? `\n        <input type="hidden" name="status" value="${e(status)}">` : '';
+  const optionMarkup = Object.entries(options)
+    .map(
+      ([value, label]) =>
+        `            <option value="${e(value)}"${value === sort ? ' selected' : ''}>${e(label)}</option>`,
+    )
+    .join('\n');
+  const clearLink = q
+    ? `\n        <a class="admin-toolbar-clear" href="${e(adminUrl({ view, status, sort }))}">Clear search</a>`
+    : '';
+  return `      <form class="admin-toolbar" method="get" action="/admin" role="search">
+        <input type="hidden" name="view" value="${e(view)}">${statusField}
+        <label class="admin-search">
+          <span class="admin-toolbar-label">Search</span>
+          <input type="search" name="q" value="${e(q)}" placeholder="${e(placeholder)}" autocomplete="off" spellcheck="false">
+        </label>
+        <label class="admin-sort">
+          <span class="admin-toolbar-label">Sort</span>
+          <select name="sort" onchange="this.form.requestSubmit()">
+${optionMarkup}
+          </select>
+        </label>
+        <button class="admin-toolbar-submit" type="submit">Search</button>${clearLink}
+      </form>`;
+}
+
+function resultsNote(shown, total, q, noun) {
+  if (!q) return '';
+  return `      <p class="admin-result-count">Showing ${shown} of ${total} ${e(noun)} for “${e(q)}”.</p>`;
 }
 
 admin.get('/admin/id-image/:id', async (c) => {
@@ -93,6 +200,8 @@ admin.post('/admin', async (c) => {
   const id = Number.parseInt(String(body.id ?? ''), 10) || 0;
   const action = typeof body.action === 'string' ? body.action : '';
   const adminId = Number(user.id);
+  const searchText = normalizeSearch(body.q);
+  const sortKey = normalizeSort(body.sort, SORTS_BY_VIEW[view]);
 
   if (action === 'approve') {
     const result = await rows(
@@ -120,9 +229,18 @@ admin.post('/admin', async (c) => {
     if (result.length > 0) await logAction(c.env, adminId, 'reject_user', id);
   } else if (action === 'delete_user') {
     const target = await row(
-      db(c.env).from('users').select('student_id_path,profile_image_path').eq('id', id).eq('role', 'student').limit(1),
+      db(c.env)
+        .from('users')
+        .select('id,student_id_path,profile_image_path')
+        .eq('id', id)
+        .eq('role', 'student')
+        .limit(1),
       'load student for delete',
     );
+    if (!target) {
+      flash(c, 'That student account could not be found. Refresh the page and try again.');
+      return c.redirect(adminUrl({ view, status: statusFilter, q: searchText, sort: sortKey }));
+    }
     const ownKeys = [];
     for (const value of [target?.student_id_path, target?.profile_image_path]) {
       if (value) {
@@ -140,12 +258,17 @@ admin.post('/admin', async (c) => {
       photoKeys.push(...(await listingPhotoKeys(c, listing.id, listing.image_path)));
     }
     await deleteImages(c.env, [...ownKeys, ...photoKeys]);
-    await db(c.env).from('users').delete().eq('id', id).eq('role', 'student');
-    flash(c, 'Student account deleted.', 'success');
-  } else if (action === 'disable' || action === 'enable') {
-    if (result.length > 0) {
-      await logAction(c.env, adminId, `${action}_user`, id);
-    }
+    const removed = await rows(
+      db(c.env).from('users').delete().eq('id', id).eq('role', 'student').select('id'),
+      'delete student account',
+    );
+    flash(
+      c,
+      removed.length > 0
+        ? 'Student account deleted.'
+        : 'That student account could not be deleted. It may already be gone.',
+      removed.length > 0 ? 'success' : 'error',
+    );
   } else if (action === 'disable' || action === 'enable') {
     const flag = action === 'disable';
     const result = await rows(
@@ -310,7 +433,7 @@ admin.post('/admin', async (c) => {
     }
   }
 
-  return c.redirect(viewUrl(view, statusFilter));
+  return c.redirect(adminUrl({ view, status: statusFilter, q: searchText, sort: sortKey }));
 });
 
 admin.get('/admin', async (c) => {
@@ -325,8 +448,13 @@ admin.get('/admin', async (c) => {
   const view = ['dashboard', 'students'].includes(requestedView) ? requestedView : 'queue';
   const requestedStatus = c.req.query('status') ?? 'all';
   const statusFilter = STUDENT_FILTERS[requestedStatus] ? requestedStatus : 'all';
+  const searchQuery = normalizeSearch(c.req.query('q'));
+  const sortParam = c.req.query('sort');
+  const queueSort = normalizeSort(sortParam, QUEUE_SORTS);
+  const dashboardSort = normalizeSort(sortParam, DASHBOARD_SORTS);
+  const studentSort = normalizeSort(sortParam, STUDENT_SORTS);
 
-  const pending = await rows(
+  const pendingAll = await rows(
     db(c.env)
       .from('users')
       .select('id,full_name,student_no,program,student_id_path,created_at')
@@ -335,7 +463,13 @@ admin.get('/admin', async (c) => {
       .order('created_at', { ascending: true }),
     'load verification queue',
   );
-  const pendingCount = pending.length;
+  const pendingCount = pendingAll.length;
+  const pending = sortRows(
+    pendingAll.filter((person) =>
+      matchesTerms([person.full_name, person.student_no, person.program], searchTerms(searchQuery)),
+    ),
+    queueSort,
+  );
   const csrf = await csrfField(c);
 
   let panel = '';
@@ -366,7 +500,7 @@ admin.get('/admin', async (c) => {
         .select('id,title,price,status,is_flagged,image_path,created_at,seller_id')
         .neq('status', 'removed')
         .order('created_at', { ascending: false })
-        .limit(20),
+        .limit(searchQuery ? 200 : 20),
       'load recent listings',
     );
     const sellerNames = new Map();
@@ -378,10 +512,17 @@ admin.get('/admin', async (c) => {
       );
       for (const seller of sellerRows) sellerNames.set(Number(seller.id), seller.full_name);
     }
-    const recent = recentRows.map((listing) => ({
-      ...listing,
-      full_name: sellerNames.get(Number(listing.seller_id)) ?? '',
-    }));
+    const recent = sortRows(
+      recentRows
+        .map((listing) => ({
+          ...listing,
+          full_name: sellerNames.get(Number(listing.seller_id)) ?? '',
+        }))
+        .filter((listing) =>
+          matchesTerms([listing.title, listing.full_name, listing.status], searchTerms(searchQuery)),
+        ),
+      dashboardSort,
+    );
 
     panel = `    <section class="admin-panel dashboard-panel" aria-label="Admin dashboard">
       <div class="stats-grid">
@@ -414,8 +555,10 @@ admin.get('/admin', async (c) => {
       </section>
 
       <h2 class="recent-heading" id="recent-listings" tabindex="-1">Recent listings</h2>
+${adminToolbar({ view: 'dashboard', status: statusFilter, q: searchQuery, sort: dashboardSort, options: DASHBOARD_SORTS, placeholder: 'Search title or seller' })}
+${resultsNote(recent.length, recentRows.length, searchQuery, 'listings')}
       <div class="admin-listings">
-${recent.length === 0 ? '        <p class="queue-empty">No listings yet.</p>\n' : ''}${recent
+${recent.length === 0 ? `        <p class="queue-empty">${searchQuery ? 'No listings match your search.' : 'No listings yet.'}</p>\n` : ''}${recent
       .map(
         (row) => `        <article class="admin-listing${row.is_flagged ? ' is-flagged' : ''}">
           <div class="admin-thumb"${photoStyle(row.image_path)} aria-hidden="true"></div>
@@ -428,7 +571,7 @@ ${recent.length === 0 ? '        <p class="queue-empty">No listings yet.</p>\n' 
             ${csrf}
             <input type="hidden" name="id" value="${Number(row.id)}">
             <input type="hidden" name="view" value="dashboard">
-            <button type="submit" class="flag-button" name="action" value="${row.is_flagged ? 'unflag' : 'flag'}">${row.is_flagged ? 'Flagged' : 'Flag'}</button>
+${keepFields(searchQuery, dashboardSort, 12)}            <button type="submit" class="flag-button" name="action" value="${row.is_flagged ? 'unflag' : 'flag'}">${row.is_flagged ? 'Flagged' : 'Flag'}</button>
 ${row.is_flagged
   ? `            <button type="submit" class="remove-button" name="action" value="remove" data-confirm=\"Remove this post?\">Remove post</button>\n`
   : ''}          </form>
@@ -449,9 +592,18 @@ ${row.is_flagged
       studentQuery = studentQuery.eq('status', statusFilter);
     }
 
-    students = await rows(
+    const studentRows = await rows(
       studentQuery.order('created_at', { ascending: false }),
       'load student accounts',
+    );
+    students = sortRows(
+      studentRows.filter((student) =>
+        matchesTerms(
+          [student.full_name, student.student_no, student.program, student.email, student.status],
+          searchTerms(searchQuery),
+        ),
+      ),
+      studentSort,
     );
 
     let notice = null;
@@ -466,11 +618,13 @@ ${row.is_flagged
     }
 
     panel = `    <section class="admin-panel" aria-label="Student accounts">
+${adminToolbar({ view: 'students', status: statusFilter, q: searchQuery, sort: studentSort, options: STUDENT_SORTS, placeholder: 'Search name, student ID, program or email' })}
+${resultsNote(students.length, studentRows.length, searchQuery, 'student accounts')}
       <nav class="student-filters" aria-label="Filter student accounts">
 ${Object.entries(STUDENT_FILTERS)
   .map(
     ([filter, label]) =>
-      `        <a class="student-filter${statusFilter === filter ? ' active' : ''}" href="/admin?view=students&amp;status=${e(filter)}" aria-current="${statusFilter === filter ? 'page' : 'false'}">${e(label)}</a>`,
+      `        <a class="student-filter${statusFilter === filter ? ' active' : ''}" href="${e(adminUrl({ view: 'students', status: filter, q: searchQuery, sort: studentSort }))}" aria-current="${statusFilter === filter ? 'page' : 'false'}">${e(label)}</a>`,
   )
   .join('\n')}
       </nav>
@@ -500,7 +654,7 @@ ${notice.code
         </div>
       </section>
 `
-  : ''}${students.length === 0 ? '      <p class="queue-empty">No student accounts yet.</p>\n' : ''}${students
+  : ''}${students.length === 0 ? `      <p class="queue-empty">${searchQuery ? 'No student accounts match your search.' : 'No student accounts yet.'}</p>\n` : ''}${students
       .map(
         (student) => `      <article class="student-account-card">
         <header class="queue-person">
@@ -523,14 +677,15 @@ ${student.is_disabled ? '            <span class="disabled-label">Disabled</span
           <input type="hidden" name="id" value="${Number(student.id)}">
           <input type="hidden" name="view" value="students">
           <input type="hidden" name="status" value="${e(statusFilter)}">
-${!student.is_disabled
+${keepFields(searchQuery, studentSort, 10)}${!student.is_disabled
   ? `          <button type="submit" class="reset-password-button" name="action" value="issue_password_reset" data-confirm=\"Verify this student identity before creating a reset link. Any previous reset link will stop working.\">Create reset link</button>\n`
   : '          <p class="reset-disabled-note">Enable the account before creating a reset link.</p>\n'}${student.is_disabled
   ? '          <button type="submit" class="enable-button" name="action" value="enable">Enable account</button>'
   : '          <button type="submit" class="disable-button" name="action" value="disable" data-confirm=\"Disable this student account?\">Disable account</button>'}
 ${student.status === 'rejected'
-  ? `          <button type="submit" class="approve-button" name="action" value="approve" data-confirm=\"Approve this student account?\">Approve account</button>
-          <button type="submit" class="remove-button" name="action" value="delete_user" data-confirm=\"Delete this student account permanently? This also removes their listings.\">Delete account</button>`
+  ? `          <button type="submit" class="approve-button" name="action" value="approve" data-confirm=\"Approve this student account?\">Approve account</button>\n`
+  : ''}${student.status === 'rejected' || student.is_disabled
+  ? `          <button type="submit" class="remove-button" name="action" value="delete_user" data-confirm=\"Delete this student account permanently? This removes their listings, photos and reset links too.\">Delete account</button>`
   : ''}
         </form>
         <form class="account-email" method="post" action="/admin">
@@ -538,7 +693,7 @@ ${student.status === 'rejected'
           <input type="hidden" name="id" value="${Number(student.id)}">
           <input type="hidden" name="view" value="students">
           <input type="hidden" name="status" value="${e(statusFilter)}">
-          <label>Password recovery email
+${keepFields(searchQuery, studentSort, 10)}          <label>Password recovery email
             <input type="email" name="email" value="${e(student.email ?? '')}" placeholder="student@uv.edu.ph" autocomplete="off" spellcheck="false" />
           </label>
           <button type="submit" class="save-email-button" name="action" value="set_student_email">Save email</button>
@@ -558,7 +713,9 @@ ${student.status === 'rejected'
     );
 
     panel = `    <section class="admin-panel" aria-label="Verification queue">
-${pending.length === 0 ? '      <p class="queue-empty">All caught up. No pending verifications.</p>\n' : ''}${pending
+${adminToolbar({ view: 'queue', status: statusFilter, q: searchQuery, sort: queueSort, options: QUEUE_SORTS, placeholder: 'Search name, student ID or program' })}
+${resultsNote(pending.length, pendingCount, searchQuery, 'pending verifications')}
+${pending.length === 0 ? `      <p class="queue-empty">${searchQuery ? 'No pending verifications match your search.' : 'All caught up. No pending verifications.'}</p>\n` : ''}${pending
       .map(
         (person, index) => `      <article class="queue-card">
         <header class="queue-person">
@@ -579,7 +736,7 @@ ${idAvailability[index]
           ${csrf}
           <input type="hidden" name="id" value="${Number(person.id)}">
           <input type="hidden" name="view" value="queue">
-          <button class="reject-button" type="submit" name="action" value="reject">Reject</button>
+${keepFields(searchQuery, queueSort, 10)}          <button class="reject-button" type="submit" name="action" value="reject">Reject</button>
           <button class="approve-button" type="submit" name="action" value="approve">Approve</button>
         </form>
       </article>`,

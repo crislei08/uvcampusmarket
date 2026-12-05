@@ -803,3 +803,101 @@
   background: rgba(240, 112, 98, 0.08);
   color: var(--danger);
 }
+
+/* Search and sort controls above the queue, dashboard and student lists. */
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 10px;
+  margin-bottom: 14px;
+  padding: 12px;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.03);
+}
+
+.admin-search,
+.admin-sort {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  min-width: 0;
+}
+
+.admin-search {
+  flex: 1 1 220px;
+}
+
+.admin-sort {
+  flex: 0 1 190px;
+}
+
+.admin-toolbar-label {
+  color: var(--faint);
+  font-size: 0.6rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.admin-toolbar input[type="search"],
+.admin-toolbar select {
+  width: 100%;
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--surface-raised);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+}
+
+.admin-toolbar input[type="search"]::placeholder {
+  color: var(--faint);
+}
+
+.admin-toolbar-submit {
+  min-height: 38px;
+  padding: 0 16px;
+  border: 1px solid rgba(46, 204, 113, 0.32);
+  border-radius: 10px;
+  background: rgba(46, 204, 113, 0.1);
+  color: var(--green);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.admin-toolbar-submit:hover {
+  border-color: var(--green);
+}
+
+.admin-toolbar-clear {
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  color: var(--muted);
+  font-size: 0.72rem;
+  text-decoration: none;
+}
+
+.admin-toolbar-clear:hover {
+  color: var(--text);
+}
+
+.admin-toolbar input[type="search"]:focus-visible,
+.admin-toolbar select:focus-visible,
+.admin-toolbar-submit:focus-visible,
+.admin-toolbar-clear:focus-visible {
+  outline: 2px solid var(--green);
+  outline-offset: 2px;
+}
+
+.admin-result-count {
+  margin: 0 0 12px;
+  color: var(--muted);
+  font-size: 0.75rem;
+}
