@@ -235,6 +235,34 @@ anyone from **Admin → Students → Save email**. Duplicates are refused and th
 address is only shown to its owner and admins, never on a public member profile. Until an address is set,
 that student can only be helped with an admin-issued link.
 
+## Admin panel
+
+`/admin` is for `role = 'admin'` accounts and has three views, chosen by the
+bottom tabs: **Queue** (`?view=queue`) for pending verifications with the
+uploaded student ID, **Dashboard** (`?view=dashboard`) for the counters, the
+auto-approve switch and the most recent listings, and **Students**
+(`?view=students`) for account management.
+
+Each view has a search box and a sort dropdown. Search matches every word, in
+any order, against the fields that view shows (name, student ID, program, email,
+listing title or seller), and the list updates as you type: `public/app.js`
+refetches the page after a 250 ms pause and swaps only the results area, so the
+box keeps focus and no Enter press is needed. The URL updates with `replaceState`
+and the form still works normally without JavaScript. Sorting is per view —
+oldest/newest, name A-Z, program, student ID, price high/low or title — and the
+Students view adds Approved/Pending/Rejected/Disabled filters that keep the
+current search.
+
+From **Students** an admin can disable or re-enable an account, create a
+password-reset link, save a recovery email, approve a rejected account, or delete
+one. A disabled student cannot sign in, is hidden from browse, profile pages and
+reviews, and their listings stop showing. Deleting removes the account, its
+listings, photos, reviews and reset links (the foreign keys cascade), so it is
+offered only for rejected or already-disabled accounts. Every approve, reject,
+disable, enable, reset, flag and removal is written to `admin_actions`; deletions
+are recorded once `supabase/migrations/006_admin_action_delete_user.sql` has been
+applied.
+
 ## Notes and differences
 
 * **Password recovery.** Lives in the app now (see “Password-reset email”

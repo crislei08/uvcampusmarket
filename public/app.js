@@ -225,6 +225,11 @@ document.addEventListener('DOMContentLoaded', () => {
       dialog.className = 'confirm-dialog';
       dialog.innerHTML = '<div class="confirm-dialog-body"><p class="confirm-message"></p><div class="confirm-actions"><button type="button" class="confirm-cancel">Cancel</button><button type="button" class="confirm-ok">Confirm</button></div></div>';
       document.body.appendChild(dialog);
+      dialog.addEventListener('click', (event) => {
+        if (event.target !== dialog) return;
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      });
     }
     const messageEl = dialog.querySelector('.confirm-message');
     const okBtn = dialog.querySelector('.confirm-ok');
@@ -260,15 +265,6 @@ document.addEventListener('DOMContentLoaded', () => {
         cancelBtn.addEventListener('click', onCancel, { once: true });
       });
     });
-
-    if (!dialog.dataset.confirmBound) {
-      dialog.dataset.confirmBound = 'true';
-      dialog.addEventListener('click', (event) => {
-        if (event.target !== dialog) return;
-        if (typeof dialog.close === 'function') dialog.close();
-        else dialog.removeAttribute('open');
-      });
-    }
   };
   bindConfirmButtons();
 
@@ -280,24 +276,20 @@ document.addEventListener('DOMContentLoaded', () => {
     const searchInput = adminSearchForm.querySelector('input[name="q"]');
     const sortSelect = adminSearchForm.querySelector('select[name="sort"]');
     let typingTimer = null;
-    let pendingRequest = null;
+    let request = null;
 
     const refreshResults = async () => {
-      const url = new URL(adminSearchForm.getAttribute('action') || window.location.pathname, window.location.origin);
+      const url = new URL(adminSearchForm.action, window.location.origin);
       new FormData(adminSearchForm).forEach((value, key) => {
         if (String(value).trim()) url.searchParams.set(key, value);
       });
 
-      pendingRequest?.abort();
-      pendingRequest = new AbortController();
-      adminResults.setAttribute('aria-busy', 'true');
+      // A sort change can overtake a slow search; drop the older response.
+      request?.abort();
+      request = new AbortController();
 
       try {
-        const response = await fetch(url.toString(), {
-          credentials: 'same-origin',
-          headers: { Accept: 'text/html' },
-          signal: pendingRequest.signal,
-        });
+        const response = await fetch(url, { signal: request.signal });
         if (!response.ok) return;
 
         const fresh = new DOMParser()
@@ -306,12 +298,10 @@ document.addEventListener('DOMContentLoaded', () => {
         if (!fresh) return;
 
         adminResults.innerHTML = fresh.innerHTML;
-        window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+        window.history.replaceState(null, '', url);
         bindConfirmButtons();
       } catch (error) {
         if (error.name !== 'AbortError') console.error('Live admin search failed.', error);
-      } finally {
-        adminResults.removeAttribute('aria-busy');
       }
     };
 
