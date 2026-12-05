@@ -7,7 +7,15 @@ import {
   listListingReviews,
   saveListingReview,
 } from '../lib/listing-reviews.js';
-import { db, row, rows as selectRows } from '../lib/supabase.js';
+import {
+  PAGE_SIZE,
+  browseCategory,
+  browsePage,
+  browseRange,
+  browseSearch,
+  browseUrl,
+} from '../lib/browse-feed.js';
+import { db, row, rows as selectRows, rowsAndCount } from '../lib/supabase.js';
 import {
   CATEGORIES,
   bottomNav,
@@ -92,22 +100,84 @@ function reviewComment(value) {
   return comment.length <= 600 ? comment : null;
 }
 
+const CATEGORY_ICONS = { all: '▣', books: '📚', electronics: '⚡', uniforms: '🧥', food: '🍽' };
+
+function renderListingCards(listings) {
+  return listings
+    .map(
+      (listing) => `      <a class="listing-card" href="/listing/${Number(listing.id)}?from=home" data-listing-id="${Number(listing.id)}" data-category="${e(listing.category)}">
+        <div class="card-image${listing.image_path ? '' : ' no-photo'}"${photoStyle(listing.image_path)}></div>
+        <div class="card-body">
+          <div class="label">${e(CATEGORIES[listing.category] ?? listing.category)}</div>
+          <h3>${e(listing.title)}</h3>
+          <div class="price-row">
+            <span class="price">${e(peso(listing.price))}</span>
+            <span class="time">${e(timeAgo(listing.created_at))}</span>
+          </div>
+        </div>
+      </a>`,
+    )
+    .join('\n');
+}
+
+// Category chips are links so the filter works (and is shareable) without
+// JavaScript; the page upgrades them to an in-place fetch. They keep the active
+// search term, which the no-JS form would otherwise drop.
+function renderCategoryChips(activeCategory, searchQuery) {
+  const options = [['all', 'All'], ...Object.entries(CATEGORIES)];
+  return options
+    .map(([key, label]) => {
+      const active = key === activeCategory;
+      return `      <a class="chip${active ? ' active' : ''}" href="${e(browseUrl({ q: searchQuery, category: key }, 1))}" data-category="${e(key)}"${active ? ' aria-current="page"' : ''}><span class="chip-icon">${CATEGORY_ICONS[key] ?? ''}</span>${e(label)}</a>`;
+    })
+    .join('\n');
+}
+
 browse.get('/home', async (c) => {
   const user = await currentUser(c);
   const guard = await memberGuard(c, user);
   if (guard) return guard;
 
-  const rows = await selectRows(
-    db(c.env)
-      .from('listings')
-      .select('id,title,category,price,image_path,created_at,users!inner(status,is_disabled)')
-      .eq('status', 'available')
-      .eq('users.status', 'approved')
-      .eq('users.is_disabled', false)
-      .order('created_at', { ascending: false })
-      .limit(100),
+  const searchQuery = browseSearch(c.req.query('q'));
+  const activeCategory = browseCategory(c.req.query('category'), CATEGORIES);
+  const page = browsePage(c.req.query('page'));
+  const partial = c.req.query('partial') === '1';
+  const filters = { q: searchQuery, category: activeCategory };
+  const { from, to } = browseRange(page, partial);
+
+  // Search, category and order run here rather than in the browser, so the feed
+  // pages through every available listing instead of the newest handful.
+  let feed = db(c.env)
+    .from('listings')
+    .select('id,title,category,price,image_path,created_at,users!inner(status,is_disabled)', {
+      count: 'exact',
+    })
+    .eq('status', 'available')
+    .eq('users.status', 'approved')
+    .eq('users.is_disabled', false);
+
+  if (activeCategory !== 'all') feed = feed.eq('category', activeCategory);
+  if (searchQuery) {
+    const term = `%${searchQuery}%`;
+    feed = feed.or(`title.ilike.${term},description.ilike.${term}`);
+  }
+
+  const { rows: listings, total } = await rowsAndCount(
+    feed.order('created_at', { ascending: false }).order('id', { ascending: false }).range(from, to),
     'load browse feed',
   );
+
+  const cards = renderListingCards(listings);
+  const hasMore = page * PAGE_SIZE < total;
+
+  // The fetch behind "Load more" only needs the cards; the totals travel in
+  // headers so the page can update its counter and the button in place.
+  if (partial) {
+    c.header('Cache-Control', 'no-store');
+    c.header('X-Total-Count', String(total));
+    c.header('X-Has-More', hasMore ? '1' : '0');
+    return c.html(cards);
+  }
 
   const profileImage = profileImageUrl(user.profile_image_path, user.id);
 
@@ -131,43 +201,26 @@ ${user.role === 'admin' ? '        <a class="admin-return" href="/admin?view=das
 
     ${flashHtml(takeFlash(c))}
 
-    <section class="search-wrap" role="search">
+    <form class="search-wrap" role="search" method="get" action="/home">
       <span class="search-icon">⌕</span>
-      <input type="search" placeholder="Search books, uniforms, more" aria-label="Search listings" aria-controls="listing-grid" />
-      <button class="search-clear" type="button" aria-label="Clear search" hidden>×</button>
-    </section>
+      <input type="search" name="q" value="${e(searchQuery)}" placeholder="Search books, uniforms, more" aria-label="Search listings" aria-controls="listing-grid" enterkeyhint="search" />
+      <button class="search-clear" type="button" aria-label="Clear search"${searchQuery ? '' : ' hidden'}>×</button>
+${activeCategory === 'all' ? '' : `      <input type="hidden" name="category" value="${e(activeCategory)}" />\n`}    </form>
 
     <nav class="category-bar" id="categories" aria-label="Categories">
-      <button class="chip active" type="button" data-category="all" aria-pressed="true"><span class="chip-icon">▣</span>All</button>
-      <button class="chip" type="button" data-category="books" aria-pressed="false"><span class="chip-icon">📚</span>Books</button>
-      <button class="chip" type="button" data-category="electronics" aria-pressed="false"><span class="chip-icon">⚡</span>Electronics</button>
-      <button class="chip" type="button" data-category="uniforms" aria-pressed="false"><span class="chip-icon">🧥</span>Uniforms</button>
-      <button class="chip" type="button" data-category="food" aria-pressed="false"><span class="chip-icon">🍽</span>Food</button>
+${renderCategoryChips(activeCategory, searchQuery)}
     </nav>
 
     <section class="listings-header">
       <h2>Recently posted</h2>
-      <span class="listing-count" aria-live="polite">${rows.length} ${rows.length === 1 ? 'item' : 'items'}</span>
+      <span class="listing-count" aria-live="polite">${total} ${total === 1 ? 'item' : 'items'}</span>
     </section>
 
-    <section class="listing-grid" id="listing-grid" aria-live="polite">
-${rows
-  .map(
-    (row) => `      <a class="listing-card" href="/listing/${Number(row.id)}?from=home" data-listing-id="${Number(row.id)}" data-category="${e(row.category)}">
-        <div class="card-image${row.image_path ? '' : ' no-photo'}"${photoStyle(row.image_path)}></div>
-        <div class="card-body">
-          <div class="label">${e(CATEGORIES[row.category] ?? row.category)}</div>
-          <h3>${e(row.title)}</h3>
-          <div class="price-row">
-            <span class="price">${e(peso(row.price))}</span>
-            <span class="time">${e(timeAgo(row.created_at))}</span>
-          </div>
-        </div>
-      </a>`,
-  )
-  .join('\n')}
+    <section class="listing-grid" id="listing-grid" data-page="${page}" aria-live="polite">
+${cards}
     </section>
-    <p class="empty-state"${rows.length ? ' hidden' : ''}>${rows.length ? 'No listings match your search.' : 'No listings yet. Be the first to post!'}</p>
+    <p class="empty-state"${total ? ' hidden' : ''}>${searchQuery || activeCategory !== 'all' ? 'No listings match your search.' : 'No listings yet. Be the first to post!'}</p>
+    <a class="load-more" href="${e(browseUrl(filters, page + 1))}#listing-grid" data-load-more${hasMore ? '' : ' hidden'}>Load more listings</a>
 
     <button class="fab" type="button" data-route="/post" aria-label="Add listing">+</button>
 

@@ -80,6 +80,16 @@ export function affected(builder, label = 'write') {
   return rows(builder, label);
 }
 
+/**
+ * Rows plus the exact count in one request, for `{ count: 'exact' }` builders that
+ * return data: `{ rows, total }`.
+ */
+export async function rowsAndCount(builder, label = 'query') {
+  const { data, error, count: total } = await builder;
+  if (error) fail(error, label);
+  return { rows: data ?? [], total: Number(total ?? 0) };
+}
+
 /** Rows plus the exact count, for `{ count: 'exact', head: true }` builders. */
 export async function count(builder, label = 'count') {
   const { count: total, error } = await builder;

@@ -82,6 +82,11 @@ would otherwise dangle once the account is gone. Run both once in the SQL editor
 of the production and preview projects; until then every admin action still
 takes effect and only logs a warning instead of writing the audit row.
 
+`supabase/migrations/008_browse_feed_indexes.sql` adds the indexes the paged
+browse feed queries need (available listings by date, by category, and pg_trgm
+trigram indexes for the title/description search). The feed works without it but
+falls back to sequential scans.
+
 `supabase/004_add_reach_contact.sql` adds the optional `users.reach_contact`
 column behind the "Where to reach me" field: a member fills it in from their own
 profile, and other members see it on that member's profile page. Run it once in
@@ -178,12 +183,13 @@ npm test                # route tests, no database needed
 npx wrangler dev        # http://localhost:8787, local D1 + R2
 ```
 
-`npm test` runs `test/*.test.mjs` with Node's built-in test runner. The admin
-suite imports `src/index.js` and calls its `fetch` handler with a real signed
-session cookie against a throwaway PostgREST stand-in (`test/helpers/mock-supabase.mjs`),
-so it needs no Supabase project, no network and no browser: approve, disable and
+`npm test` runs `test/*.test.mjs` with Node's built-in test runner. The suites
+import `src/index.js` and call its `fetch` handler with a real signed session
+cookie against a throwaway PostgREST stand-in (`test/helpers/mock-supabase.mjs`),
+so they need no Supabase project, no network and no browser: approve, disable and
 delete are covered, including the case where the database rejects the
-`admin_actions` insert.
+`admin_actions` insert, and the browse feed is covered for its 24-card page,
+the "Load more" fragment, category/search filtering and search sanitising.
 
 Uploaded images still go to the local R2 emulation under `.wrangler/state`.
 Database reads and writes go to your real Supabase project, so put
@@ -246,6 +252,19 @@ the new schema is applied. Students set or change their own address from
 anyone from **Admin → Students → Save email**. Duplicates are refused and the
 address is only shown to its owner and admins, never on a public member profile. Until an address is set,
 that student can only be helped with an admin-issued link.
+
+## Browse feed
+
+`/home` is paged in SQL: 24 available listings per request, newest first, with
+`?q=` (title or description, `ilike`) and `?category=` applied by the database
+instead of the browser. The search box and the category chips filter in place
+through `public/app.js` (250 ms debounce), and each filter change resets to the
+first page and updates the URL with `replaceState`, so a reload shows the same
+view. The **Load more** button is a real link to `?page=2`, which renders the
+rows up to the end of that page; with JavaScript it fetches only the new page
+(`?partial=1`) and appends the cards, keeping the scroll position. Listing
+number 25 and older are therefore reachable, which the old fixed `limit(100)`
+feed could not do. Migration `008` adds the indexes behind those queries.
 
 ## Admin panel
 

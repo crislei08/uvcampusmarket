@@ -209,6 +209,7 @@ input {
   padding: 0 14px;
   white-space: nowrap;
   cursor: pointer;
+  text-decoration: none;
 }
 
 .chip.active {
@@ -257,6 +258,32 @@ input {
   border-radius: 12px;
   color: var(--muted);
   text-align: center;
+}
+
+.empty-state[hidden] {
+  display: none;
+}
+
+/* Server-rendered "Load more": a real link, upgraded to an in-place fetch. */
+.load-more {
+  display: block;
+  margin: 18px 0 4px;
+  padding: 14px 18px;
+  border: 1px solid rgba(94, 244, 168, 0.35);
+  border-radius: 14px;
+  background: rgba(94, 244, 168, 0.08);
+  color: var(--green);
+  font-weight: 800;
+  text-align: center;
+  text-decoration: none;
+}
+
+.load-more:hover {
+  background: rgba(94, 244, 168, 0.14);
+}
+
+.load-more[hidden] {
+  display: none;
 }
 
 .listing-card {

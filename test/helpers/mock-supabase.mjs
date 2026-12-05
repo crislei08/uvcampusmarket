@@ -1,15 +1,46 @@
 // A small stand-in for Supabase's PostgREST endpoint, used by the route tests.
 //
 // It answers `from('table')` queries with rows from an in-memory table, applies
-// the filters the app actually sends (`eq`, `neq`, `in`, `is`) and records every
-// write so a test can assert on what the route tried to insert. Writes are not
-// applied to the fixture data: each test asserts on the request, not on a
-// second read of a page, which keeps the fixtures deterministic.
+// the filters the app actually sends (`eq`, `neq`, `in`, `is`, and the `or()`
+// group the feed search uses), orders and pages like PostgREST (`order`,
+// `offset`/`limit`, `Prefer: count=exact`) and records every write so a test can
+// assert on what the route tried to insert. Writes are not applied to the
+// fixture data: each test asserts on the request, not on a second read of a
+// page, which keeps the fixtures deterministic.
 import http from 'node:http';
+
+const RESERVED = new Set(['select', 'order', 'offset', 'limit']);
+
+/** `%` acts as the wildcard, everything else is literal. */
+function ilike(value, pattern) {
+  const source = String(pattern)
+    .split('%')
+    .map((part) => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+    .join('.*');
+  return new RegExp(`^${source}$`, 'i').test(String(value ?? ''));
+}
+
+/** PostgREST's `or=(title.ilike.%x%,description.ilike.%x%)` group. */
+function matchesOr(row, value) {
+  const body = value.startsWith('(') && value.endsWith(')') ? value.slice(1, -1) : value;
+  return body.split(',').some((clause) => {
+    const [column, operator, ...rest] = clause.trim().split('.');
+    const wanted = rest.join('.');
+    const actual = row[column];
+    if (operator === 'ilike') return ilike(actual, wanted);
+    if (operator === 'eq') return String(actual) === wanted;
+    if (operator === 'is') return (actual === null ? 'null' : String(actual)) === wanted;
+    throw new Error(`mock-supabase: unsupported or() operator ${operator}`);
+  });
+}
 
 function matches(row, params) {
   for (const [key, value] of params) {
-    if (value.startsWith('eq.')) {
+    // `users.status` filters an embedded resource; the fixtures join nothing.
+    if (key.includes('.')) continue;
+    if (key === 'or') {
+      if (!matchesOr(row, value)) return false;
+    } else if (value.startsWith('eq.')) {
       if (String(row[key]) !== value.slice(3)) return false;
     } else if (value.startsWith('neq.')) {
       if (String(row[key]) === value.slice(4)) return false;
@@ -26,6 +57,32 @@ function matches(row, params) {
     }
   }
   return true;
+}
+
+/** `order=created_at.desc,id.desc`, applied the way PostgREST does. */
+function applyOrder(rows, order) {
+  if (!order) return rows;
+  const terms = order.split(',').map((part) => {
+    const [column, direction] = part.trim().split('.');
+    return { column, ascending: direction !== 'desc' };
+  });
+  return [...rows].sort((left, right) => {
+    for (const { column, ascending } of terms) {
+      if (left[column] === right[column]) continue;
+      const compare = left[column] < right[column] ? -1 : 1;
+      return ascending ? compare : -compare;
+    }
+    return 0;
+  });
+}
+
+/** The slice `offset`/`limit` ask for, or every row when neither is set. */
+function applyWindow(rows, url) {
+  const offset = Number(url.searchParams.get('offset') ?? '0');
+  const limit = url.searchParams.get('limit');
+  const from = Number.isInteger(offset) && offset > 0 ? offset : 0;
+  const to = limit === null ? rows.length : from + Number(limit);
+  return { page: rows.slice(from, to), from };
 }
 
 async function readBody(req) {
@@ -47,7 +104,7 @@ export function createMockSupabase({ tables }) {
     const url = new URL(req.url, 'http://mock');
     const table = url.pathname.replace('/rest/v1/', '');
     const params = [...url.searchParams];
-    const filters = params.filter(([key]) => key !== 'select' && key !== 'order');
+    const filters = params.filter(([key]) => !RESERVED.has(key));
     const raw = req.method === 'GET' || req.method === 'HEAD' ? '' : await readBody(req);
     const body = raw ? JSON.parse(raw) : null;
 
@@ -61,19 +118,25 @@ export function createMockSupabase({ tables }) {
       return res.end(JSON.stringify({ code: rejection.code, message: rejection.message, details: null, hint: null }));
     }
 
-    const rows = (state.tables[table] ?? []).filter((item) => matches(item, filters));
+    const matched = applyOrder(
+      (state.tables[table] ?? []).filter((item) => matches(item, filters)),
+      url.searchParams.get('order'),
+    );
 
     if (req.method === 'HEAD') {
-      res.writeHead(200, { 'content-range': `0-0/${rows.length}`, 'content-type': 'application/json' });
+      res.writeHead(200, { 'content-range': `0-0/${matched.length}`, 'content-type': 'application/json' });
       return res.end();
     }
 
     // An insert or update echoes the rows it touched, the way Supabase does with
     // `.select()`; the amount of data is enough for the handlers' length checks.
-    const payload = req.method === 'POST' && body ? [].concat(body) : rows;
+    const { page, from } = applyWindow(matched, url);
+    const payload = req.method === 'POST' && body ? [].concat(body) : page;
+    const total = req.method === 'POST' ? payload.length : matched.length;
+    const end = payload.length ? from + payload.length - 1 : from;
     res.writeHead(req.method === 'POST' ? 201 : 200, {
       'content-type': 'application/json',
-      'content-range': `0-${Math.max(payload.length - 1, 0)}/${payload.length}`,
+      'content-range': `${payload.length ? `${from}-${end}` : '*'}/${total}`,
     });
     res.end(JSON.stringify(payload));
   });

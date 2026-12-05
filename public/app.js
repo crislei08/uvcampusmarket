@@ -111,52 +111,135 @@ document.addEventListener('DOMContentLoaded', () => {
     showSlide(0);
   });
 
-  // Home: instant search + category filter (listings are rendered by PHP)
-  const searchInput = document.querySelector('.search-wrap input');
+  // Home: paged browse feed. Search, category and ordering run in SQL, so the
+  // feed reaches listings past the newest page; each request returns the cards
+  // for one page and the grid is replaced or appended in place.
+  const searchForm = document.querySelector('.search-wrap');
+  const searchInput = searchForm?.querySelector('input[name="q"]');
   const clearSearchButton = document.querySelector('.search-clear');
-  const categoryButtons = document.querySelectorAll('.category-bar [data-category]');
-  const listingCards = document.querySelectorAll('.listing-card');
+  const categoryLinks = document.querySelectorAll('.category-bar [data-category]');
+  const listingGrid = document.querySelector('#listing-grid');
+  const loadMoreLink = document.querySelector('[data-load-more]');
   const listingCount = document.querySelector('.listing-count');
   const emptyState = document.querySelector('.empty-state');
 
-  if (searchInput && categoryButtons.length) {
-    let selectedCategory = 'all';
+  if (searchForm && searchInput && listingGrid) {
+    const state = {
+      q: searchInput.value.trim(),
+      category: document.querySelector('.category-bar .chip.active')?.dataset.category || 'all',
+      // A page served from the URL may already be several pages deep.
+      page: Number(listingGrid.dataset.page) || 1,
+    };
+    let controller = null;
+    let debounce = 0;
 
-    const filterListings = () => {
-      const query = searchInput.value.trim().toLocaleLowerCase();
-      let visibleCount = 0;
-
-      listingCards.forEach((card) => {
-        const text = `${card.querySelector('h3')?.textContent || ''} ${card.querySelector('.label')?.textContent || ''}`.toLocaleLowerCase();
-        const matchesCategory = selectedCategory === 'all' || card.dataset.category === selectedCategory;
-        card.hidden = !(matchesCategory && (!query || text.includes(query)));
-        if (!card.hidden) visibleCount += 1;
-      });
-
-      if (listingCount) listingCount.textContent = `${visibleCount} ${visibleCount === 1 ? 'item' : 'items'}`;
-      if (emptyState && listingCards.length) {
-        emptyState.textContent = 'No listings match your search.';
-        emptyState.hidden = visibleCount > 0;
+    // The hidden field is only rendered for a filtered page, so create it when
+    // a chip switches the feed to a category.
+    const setCategoryField = () => {
+      if (state.category === 'all') {
+        searchForm.querySelector('input[name="category"]')?.remove();
+        return;
       }
-      if (clearSearchButton) clearSearchButton.hidden = !searchInput.value;
+      let field = searchForm.querySelector('input[name="category"]');
+      if (!field) {
+        field = document.createElement('input');
+        field.type = 'hidden';
+        field.name = 'category';
+        searchForm.append(field);
+      }
+      field.value = state.category;
     };
 
-    searchInput.addEventListener('input', filterListings);
+    const feedUrl = (page, partial) => {
+      const params = new URLSearchParams();
+      if (state.q) params.set('q', state.q);
+      if (state.category !== 'all') params.set('category', state.category);
+      if (page > 1) params.set('page', String(page));
+      if (partial) params.set('partial', '1');
+      const query = params.toString();
+      return `/home${query ? `?${query}` : ''}`;
+    };
+
+    const paint = (total, hasMore) => {
+      if (listingCount) listingCount.textContent = `${total} ${total === 1 ? 'item' : 'items'}`;
+      if (emptyState) emptyState.hidden = total > 0;
+      if (clearSearchButton) clearSearchButton.hidden = !state.q;
+      // Keep the no-JS form in step with the chip that is now active.
+      setCategoryField();
+      categoryLinks.forEach((link) => {
+        const isActive = (link.dataset.category || 'all') === state.category;
+        link.classList.toggle('active', isActive);
+        if (isActive) link.setAttribute('aria-current', 'page');
+        else link.removeAttribute('aria-current');
+      });
+      if (loadMoreLink) {
+        loadMoreLink.href = `${feedUrl(state.page + 1)}#listing-grid`;
+        loadMoreLink.hidden = !hasMore;
+      }
+    };
+
+    const load = async (page, { append }) => {
+      controller?.abort();
+      controller = new AbortController();
+      const response = await fetch(feedUrl(page, true), {
+        signal: controller.signal,
+        headers: { Accept: 'text/html' },
+      });
+      if (!response.ok) throw new Error(`Browse page ${page} failed with ${response.status}.`);
+
+      const template = document.createElement('template');
+      template.innerHTML = (await response.text()).trim();
+      const cards = [...template.content.children];
+      if (append) listingGrid.append(...cards);
+      else listingGrid.replaceChildren(...cards);
+
+      state.page = page;
+      paint(
+        Number(response.headers.get('X-Total-Count') || 0),
+        response.headers.get('X-Has-More') === '1',
+      );
+      // Keep the address bar on the same view, so a reload shows it again.
+      history.replaceState(null, '', feedUrl(page));
+    };
+
+    const refresh = () => {
+      load(1, { append: false }).catch((error) => {
+        if (error.name !== 'AbortError') console.error('Browse feed failed:', error);
+      });
+    };
+
+    searchForm.addEventListener('submit', (event) => {
+      event.preventDefault();
+      state.q = searchInput.value.trim();
+      refresh();
+    });
+    searchInput.addEventListener('input', () => {
+      window.clearTimeout(debounce);
+      debounce = window.setTimeout(() => {
+        state.q = searchInput.value.trim();
+        refresh();
+      }, 250);
+    });
     clearSearchButton?.addEventListener('click', () => {
       searchInput.value = '';
+      state.q = '';
       searchInput.focus();
-      filterListings();
+      refresh();
     });
-
-    categoryButtons.forEach((button) => {
-      button.addEventListener('click', () => {
-        selectedCategory = button.dataset.category || 'all';
-        categoryButtons.forEach((b) => {
-          const isActive = b === button;
-          b.classList.toggle('active', isActive);
-          b.setAttribute('aria-pressed', String(isActive));
-        });
-        filterListings();
+    categoryLinks.forEach((link) => {
+      link.addEventListener('click', (event) => {
+        event.preventDefault();
+        state.category = link.dataset.category || 'all';
+        refresh();
+      });
+    });
+    loadMoreLink?.addEventListener('click', (event) => {
+      event.preventDefault();
+      load(state.page + 1, { append: true }).catch((error) => {
+        if (error.name === 'AbortError') return;
+        console.error('Browse feed failed:', error);
+        // The link still works without JavaScript; fall back to it.
+        window.location.href = loadMoreLink.href;
       });
     });
   }
