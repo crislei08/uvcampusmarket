@@ -143,7 +143,7 @@ function adminToolbar({ view, status, q, sort, options, placeholder }) {
   const clearLink = q
     ? `\n        <a class="admin-toolbar-clear" href="${e(adminUrl({ view, status, sort }))}">Clear search</a>`
     : '';
-  return `      <form class="admin-toolbar" method="get" action="/admin" role="search">
+  return `      <form class="admin-toolbar" method="get" action="/admin" role="search" data-admin-search>
         <input type="hidden" name="view" value="${e(view)}">${statusField}
         <label class="admin-search">
           <span class="admin-toolbar-label">Search</span>
@@ -151,7 +151,7 @@ function adminToolbar({ view, status, q, sort, options, placeholder }) {
         </label>
         <label class="admin-sort">
           <span class="admin-toolbar-label">Sort</span>
-          <select name="sort" onchange="this.form.requestSubmit()">
+          <select name="sort">
 ${optionMarkup}
           </select>
         </label>
@@ -565,6 +565,7 @@ admin.get('/admin', async (c) => {
 
       <h2 class="recent-heading" id="recent-listings" tabindex="-1">Recent listings</h2>
 ${adminToolbar({ view: 'dashboard', status: statusFilter, q: searchQuery, sort: dashboardSort, options: DASHBOARD_SORTS, placeholder: 'Search title or seller' })}
+      <div id="admin-results" aria-live="polite">
 ${resultsNote(recent.length, recentRows.length, searchQuery, 'listings')}
       <div class="admin-listings">
 ${recent.length === 0 ? `        <p class="queue-empty">${searchQuery ? 'No listings match your search.' : 'No listings yet.'}</p>\n` : ''}${recent
@@ -587,6 +588,7 @@ ${row.is_flagged
         </article>`,
       )
       .join('\n')}
+      </div>
       </div>
     </section>`;
   } else if (view === 'students') {
@@ -628,6 +630,7 @@ ${row.is_flagged
 
     panel = `    <section class="admin-panel" aria-label="Student accounts">
 ${adminToolbar({ view: 'students', status: statusFilter, q: searchQuery, sort: studentSort, options: STUDENT_SORTS, placeholder: 'Search name, student ID, program or email' })}
+      <div id="admin-results" aria-live="polite">
 ${resultsNote(students.length, studentRows.length, searchQuery, 'student accounts')}
       <nav class="student-filters" aria-label="Filter student accounts">
 ${Object.entries(STUDENT_FILTERS)
@@ -710,6 +713,7 @@ ${keepFields(searchQuery, studentSort, 10)}          <label>Password recovery em
       </article>`,
       )
       .join('\n')}
+      </div>
     </section>`;
   } else {
     const idAvailability = await Promise.all(
@@ -723,6 +727,7 @@ ${keepFields(searchQuery, studentSort, 10)}          <label>Password recovery em
 
     panel = `    <section class="admin-panel" aria-label="Verification queue">
 ${adminToolbar({ view: 'queue', status: statusFilter, q: searchQuery, sort: queueSort, options: QUEUE_SORTS, placeholder: 'Search name, student ID or program' })}
+      <div id="admin-results" aria-live="polite">
 ${resultsNote(pending.length, pendingCount, searchQuery, 'pending verifications')}
 ${pending.length === 0 ? `      <p class="queue-empty">${searchQuery ? 'No pending verifications match your search.' : 'All caught up. No pending verifications.'}</p>\n` : ''}${pending
       .map(
@@ -751,6 +756,7 @@ ${keepFields(searchQuery, queueSort, 10)}          <button class="reject-button"
       </article>`,
       )
       .join('\n')}
+      </div>
     </section>`;
   }
 

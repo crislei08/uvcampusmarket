@@ -211,9 +211,13 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Custom confirm dialog matching the dark theme (replaces native confirm())
-  const confirmButtons = document.querySelectorAll('button[data-confirm]');
-  if (confirmButtons.length) {
+  // Custom confirm dialog matching the dark theme (replaces native confirm()).
+  // Bound per button and re-run after the admin panel swaps in live results, so
+  // cards that arrive later keep the dialog instead of submitting immediately.
+  const bindConfirmButtons = () => {
+    const confirmButtons = document.querySelectorAll('button[data-confirm]:not([data-confirm-bound])');
+    if (!confirmButtons.length) return;
+
     let dialog = document.getElementById('app-confirm-dialog');
     if (!dialog) {
       dialog = document.createElement('dialog');
@@ -227,6 +231,7 @@ document.addEventListener('DOMContentLoaded', () => {
     const cancelBtn = dialog.querySelector('.confirm-cancel');
 
     confirmButtons.forEach((button) => {
+      button.dataset.confirmBound = 'true';
       button.addEventListener('click', (event) => {
         const form = button.closest('form');
         if (!form) return;
@@ -256,10 +261,68 @@ document.addEventListener('DOMContentLoaded', () => {
       });
     });
 
-    dialog.addEventListener('click', (event) => {
-      if (event.target !== dialog) return;
-      if (typeof dialog.close === 'function') dialog.close();
-      else dialog.removeAttribute('open');
+    if (!dialog.dataset.confirmBound) {
+      dialog.dataset.confirmBound = 'true';
+      dialog.addEventListener('click', (event) => {
+        if (event.target !== dialog) return;
+        if (typeof dialog.close === 'function') dialog.close();
+        else dialog.removeAttribute('open');
+      });
+    }
+  };
+  bindConfirmButtons();
+
+  // Live admin search: as the admin types, refetch the current view and swap in
+  // just the results, so the list narrows without a reload or an Enter press.
+  const adminSearchForm = document.querySelector('form[data-admin-search]');
+  const adminResults = document.getElementById('admin-results');
+  if (adminSearchForm && adminResults) {
+    const searchInput = adminSearchForm.querySelector('input[name="q"]');
+    const sortSelect = adminSearchForm.querySelector('select[name="sort"]');
+    let typingTimer = null;
+    let pendingRequest = null;
+
+    const refreshResults = async () => {
+      const url = new URL(adminSearchForm.getAttribute('action') || window.location.pathname, window.location.origin);
+      new FormData(adminSearchForm).forEach((value, key) => {
+        if (String(value).trim()) url.searchParams.set(key, value);
+      });
+
+      pendingRequest?.abort();
+      pendingRequest = new AbortController();
+      adminResults.setAttribute('aria-busy', 'true');
+
+      try {
+        const response = await fetch(url.toString(), {
+          credentials: 'same-origin',
+          headers: { Accept: 'text/html' },
+          signal: pendingRequest.signal,
+        });
+        if (!response.ok) return;
+
+        const fresh = new DOMParser()
+          .parseFromString(await response.text(), 'text/html')
+          .getElementById('admin-results');
+        if (!fresh) return;
+
+        adminResults.innerHTML = fresh.innerHTML;
+        window.history.replaceState(null, '', `${url.pathname}${url.search}`);
+        bindConfirmButtons();
+      } catch (error) {
+        if (error.name !== 'AbortError') console.error('Live admin search failed.', error);
+      } finally {
+        adminResults.removeAttribute('aria-busy');
+      }
+    };
+
+    searchInput?.addEventListener('input', () => {
+      clearTimeout(typingTimer);
+      typingTimer = setTimeout(refreshResults, 250);
+    });
+
+    sortSelect?.addEventListener('change', () => {
+      clearTimeout(typingTimer);
+      refreshResults();
     });
   }
 });
