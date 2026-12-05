@@ -54,7 +54,7 @@ button { font: inherit; }
 
 .listing-gallery-stage {
   position: relative;
-  height: clamp(240px, 58vw, 380px);
+  height: clamp(300px, 62vw, 470px);
 }
 
 .listing-gallery-slide {
@@ -193,7 +193,7 @@ button { font: inherit; }
   }
 
   .listing-gallery-stage {
-    height: clamp(220px, 68vw, 340px);
+    height: clamp(260px, 78vw, 400px);
   }
 
   .photo-viewer {
