@@ -57,10 +57,21 @@ const SORTS_BY_VIEW = { queue: QUEUE_SORTS, dashboard: DASHBOARD_SORTS, students
 // one slice instead of every account, and the totals come back with it.
 const LIST_PAGE_SIZE = 20;
 const LIST_MAX_PAGE = 200;
+// How many seller ids one search word may expand to in the dashboard query. The
+// filter goes in a URL, and a name that matches hundreds of accounts is already
+// too broad to narrow the list usefully.
+const SELLER_MATCH_LIMIT = 300;
 
 // Sort keys mapped to the columns each list orders by, so sorting happens in
 // Postgres rather than on a full in-memory list.
 const LIST_ORDERS = {
+  dashboard: {
+    newest: [['created_at', false], ['id', false]],
+    oldest: [['created_at', true], ['id', true]],
+    title: [['title', true], ['id', true]],
+    'price-high': [['price', false], ['id', false]],
+    'price-low': [['price', true], ['id', true]],
+  },
   queue: {
     oldest: [['created_at', true], ['id', true]],
     newest: [['created_at', false], ['id', false]],
@@ -94,13 +105,17 @@ function listRange(page) {
  * PostgREST reads `,` `(` `)` `"` as syntax and `%`/`_` as wildcards, so each
  * word is reduced to letters, digits and a little punctuation first.
  */
-function searchFilters(columns, query) {
-  const terms = normalizeSearch(query)
+/** The search's words, reduced to characters PostgREST reads as plain text. */
+function searchWords(query) {
+  return normalizeSearch(query)
     .toLowerCase()
     .split(' ')
     .map((term) => term.replace(/[^\p{L}\p{N}.'-]/gu, ''))
     .filter(Boolean);
-  return terms.map((term) =>
+}
+
+function searchFilters(columns, query) {
+  return searchWords(query).map((term) =>
     columns.map((column) => `${column}.ilike.%${term}%`).join(','),
   );
 }
@@ -120,6 +135,49 @@ function applyOrder(query, orders) {
   );
 }
 
+/** Ids of the student accounts whose name contains one search word. */
+async function sellerIdsMatching(env, term) {
+  const found = await rows(
+    db(env)
+      .from('users')
+      .select('id')
+      .eq('role', 'student')
+      .ilike('full_name', `%${term}%`)
+      .limit(SELLER_MATCH_LIMIT),
+    'search listing sellers',
+  );
+  return found.map((seller) => Number(seller.id));
+}
+
+/**
+ * The dashboard's listing list, filtered and counted in PostgREST.
+ *
+ * A word matches a listing when it appears in the title, in the status or in the
+ * seller's name. The seller's name lives in another table, so each word is first
+ * resolved to the ids of the sellers it names and the listing query gets that id
+ * list as another alternative. One `or(...)` per word is ANDed by PostgREST, so
+ * every word still has to match, and the sort and page happen in SQL too.
+ *
+ * Resolving the seller ids means this function has to be async, and a PostgREST
+ * builder is itself thenable: awaiting it would run the query. The builder is
+ * therefore handed back inside a plain object.
+ */
+async function dashboardListings(env, query) {
+  let listings = db(env)
+    .from('listings')
+    .select('id,title,price,status,is_flagged,image_path,created_at,seller_id', { count: 'exact' })
+    .neq('status', 'removed');
+
+  for (const term of searchWords(query)) {
+    const sellerIds = await sellerIdsMatching(env, term);
+    const alternatives = [`title.ilike.%${term}%`, `status.ilike.%${term}%`];
+    if (sellerIds.length) alternatives.push(`seller_id.in.(${sellerIds.join(',')})`);
+    listings = listings.or(alternatives.join(','));
+  }
+
+  return { builder: listings };
+}
+
 function normalizeSearch(raw) {
   return String(raw ?? '').replace(/\s+/g, ' ').trim().slice(0, 80);
 }
@@ -127,39 +185,6 @@ function normalizeSearch(raw) {
 function normalizeSort(raw, options) {
   const key = String(raw ?? '');
   return Object.prototype.hasOwnProperty.call(options, key) ? key : Object.keys(options)[0];
-}
-
-function searchTerms(query) {
-  return normalizeSearch(query).toLowerCase().split(' ').filter(Boolean);
-}
-
-function matchesTerms(values, terms) {
-  if (terms.length === 0) return true;
-  const haystack = values.map((value) => String(value ?? '').toLowerCase()).join(' ');
-  return terms.every((term) => haystack.includes(term));
-}
-
-function compareText(a, b) {
-  return String(a ?? '').localeCompare(String(b ?? ''), 'en', { sensitivity: 'base' });
-}
-
-function compareDate(a, b) {
-  return new Date(a ?? 0).getTime() - new Date(b ?? 0).getTime();
-}
-
-function sortRows(items, sort) {
-  const list = [...items];
-  if (sort === 'oldest') list.sort((a, b) => compareDate(a.created_at, b.created_at));
-  else if (sort === 'newest') list.sort((a, b) => compareDate(b.created_at, a.created_at));
-  else if (sort === 'name') list.sort((a, b) => compareText(a.full_name, b.full_name));
-  else if (sort === 'program')
-    list.sort((a, b) => compareText(a.program, b.program) || compareText(a.full_name, b.full_name));
-  else if (sort === 'student-no')
-    list.sort((a, b) => compareText(a.student_no, b.student_no) || compareText(a.full_name, b.full_name));
-  else if (sort === 'title') list.sort((a, b) => compareText(a.title, b.title));
-  else if (sort === 'price-high') list.sort((a, b) => Number(b.price ?? 0) - Number(a.price ?? 0));
-  else if (sort === 'price-low') list.sort((a, b) => Number(a.price ?? 0) - Number(b.price ?? 0));
-  return list;
 }
 
 // Empty form inputs that keep the current search, sort and page after an action.
@@ -594,13 +619,12 @@ admin.get('/admin', async (c) => {
     );
 
     const autoApprove = await isAutoApproveOn(c.env);
-    const recentRows = await rows(
-      db(c.env)
-        .from('listings')
-        .select('id,title,price,status,is_flagged,image_path,created_at,seller_id')
-        .neq('status', 'removed')
-        .order('created_at', { ascending: false })
-        .limit(searchQuery ? 200 : 20),
+    // Only one page of listings travels to the Worker; the search, the sort and
+    // the total come back from PostgREST with it.
+    const { from, to } = listRange(page);
+    const { builder: recentQuery } = await dashboardListings(c.env, searchQuery);
+    const { rows: recentRows, total: listingTotal } = await rowsAndCount(
+      applyOrder(recentQuery, LIST_ORDERS.dashboard[dashboardSort]).range(from, to),
       'load recent listings',
     );
     const sellerNames = new Map();
@@ -612,20 +636,16 @@ admin.get('/admin', async (c) => {
       );
       for (const seller of sellerRows) sellerNames.set(Number(seller.id), seller.full_name);
     }
+    for (const listing of recentRows) {
+      listing.full_name = sellerNames.get(Number(listing.seller_id)) ?? '';
+    }
     // Where the dashboard's profile links send the admin back to.
-    const dashboardBack = adminUrl({ view: 'dashboard', q: searchQuery, sort: dashboardSort });
-    const recent = sortRows(
-      recentRows
-        .map((listing) => ({
-          ...listing,
-          full_name: sellerNames.get(Number(listing.seller_id)) ?? '',
-        }))
-        .filter((listing) =>
-          matchesTerms([listing.title, listing.full_name, listing.status], searchTerms(searchQuery)),
-        ),
-      dashboardSort,
-    );
-
+    const dashboardBack = adminUrl({
+      view: 'dashboard',
+      q: searchQuery,
+      sort: dashboardSort,
+      page,
+    });
     panel = `    <section class="admin-panel dashboard-panel" aria-label="Admin dashboard">
       <div class="stats-grid">
         <a class="stat-card" href="/admin?view=dashboard#recent-listings">
@@ -659,9 +679,9 @@ admin.get('/admin', async (c) => {
       <h2 class="recent-heading" id="recent-listings" tabindex="-1">Recent listings</h2>
 ${adminToolbar({ view: 'dashboard', status: statusFilter, q: searchQuery, sort: dashboardSort, options: DASHBOARD_SORTS, placeholder: 'Search title or seller' })}
       <div id="admin-results" aria-live="polite">
-${resultsNote(recent.length, recentRows.length, searchQuery, 'listings')}
+${resultsNote(recentRows.length, listingTotal, searchQuery, 'listings')}
       <div class="admin-listings">
-${recent.length === 0 ? `        <p class="queue-empty">${searchQuery ? 'No listings match your search.' : 'No listings yet.'}</p>\n` : ''}${recent
+${recentRows.length === 0 ? `        <p class="queue-empty">${searchQuery ? 'No listings match your search.' : 'No listings yet.'}</p>\n` : ''}${recentRows
       .map(
         (row) => `        <article class="admin-listing${row.is_flagged ? ' is-flagged' : ''}">
           <div class="admin-thumb"${photoStyle(row.image_path)} aria-hidden="true"></div>
@@ -674,7 +694,7 @@ ${recent.length === 0 ? `        <p class="queue-empty">${searchQuery ? 'No list
             ${csrf}
             <input type="hidden" name="id" value="${Number(row.id)}">
             <input type="hidden" name="view" value="dashboard">
-${keepFields(searchQuery, dashboardSort, 12)}            <button type="submit" class="flag-button" name="action" value="${row.is_flagged ? 'unflag' : 'flag'}">${row.is_flagged ? 'Flagged' : 'Flag'}</button>
+${keepFields(searchQuery, dashboardSort, 12, page)}            <button type="submit" class="flag-button" name="action" value="${row.is_flagged ? 'unflag' : 'flag'}">${row.is_flagged ? 'Flagged' : 'Flag'}</button>
 ${row.is_flagged
   ? `            <button type="submit" class="remove-button" name="action" value="remove" data-confirm=\"Remove this post?\">Remove post</button>\n`
   : ''}          </form>
@@ -682,6 +702,7 @@ ${row.is_flagged
       )
       .join('\n')}
       </div>
+${adminPager({ view: 'dashboard', status: statusFilter, q: searchQuery, sort: dashboardSort, page, total: listingTotal })}
       </div>
     </section>`;
   } else if (view === 'students') {

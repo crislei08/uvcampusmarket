@@ -42,6 +42,23 @@ function person(id, { name, status, program = 'BS Computer Science', studentNo }
   };
 }
 
+function listing(id, sellerId, title, createdAt) {
+  return {
+    id,
+    seller_id: sellerId,
+    title,
+    category: 'books',
+    price: '100.00',
+    description: null,
+    contact_method: 'Messenger',
+    contact_details: 'seller.account',
+    image_path: null,
+    status: 'available',
+    is_flagged: false,
+    created_at: createdAt,
+  };
+}
+
 const PENDING = Array.from({ length: 25 }, (_, index) =>
   person(index + 2, {
     name: `Queue Student ${String(index + 1).padStart(2, '0')}`,
@@ -86,20 +103,15 @@ before(async () => {
     tables: {
       users: [ADMIN, ...PENDING, ...APPROVED],
       listings: [
-        {
-          id: 500,
-          seller_id: 100,
-          title: 'Calculus textbook',
-          category: 'books',
-          price: '250.00',
-          description: null,
-          contact_method: 'Messenger',
-          contact_details: 'approved.student',
-          image_path: null,
-          status: 'available',
-          is_flagged: false,
-          created_at: '2026-11-01T00:00:00Z',
-        },
+        listing(500, 100, 'Calculus textbook', '2026-11-01T00:00:00Z'),
+        ...Array.from({ length: 24 }, (_, index) =>
+          listing(
+            400 - index,
+            101 + index,
+            `Second hand item ${index + 1}`,
+            new Date(Date.UTC(2026, 9, 1) + index * 60_000).toISOString(),
+          ),
+        ),
       ],
       listing_extra_images: [],
       listing_reviews: [],
@@ -229,6 +241,48 @@ test('the student list keeps its status filter while paging', async () => {
   assert.match(html, /Page 1 of 2/);
   // The pager and the filter chips both carry the filter forward.
   assert.match(html, /href="\/admin\?view=students&amp;status=approved[^"]*page=2"/);
+});
+
+test('the dashboard pages recent listings in SQL', async () => {
+  const response = await getAdmin('?view=dashboard');
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.equal(countClass(html, 'admin-listing'), 20);
+  assert.match(html, /Showing 1–20 of 25/);
+  assert.match(html, /Page 1 of 2/);
+  assert.match(html, /rel="next"/);
+
+  // One page of rows and its count, newest first, instead of a 200-row load.
+  const params = new URLSearchParams(mock.lastQuery('listings'));
+  assert.equal(params.get('limit'), '20');
+  assert.equal(params.get('offset'), '0');
+  assert.equal(params.get('order'), 'created_at.desc,id.desc');
+});
+
+test('the second dashboard page holds the remaining listings', async () => {
+  const response = await getAdmin('?view=dashboard&page=2');
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  assert.equal(countClass(html, 'admin-listing'), 5);
+  assert.match(html, /Showing 21–25 of 25/);
+  assert.match(html, /rel="prev"/);
+});
+
+test('dashboard search matches the seller name in SQL', async () => {
+  const response = await getAdmin('?view=dashboard&q=approved%20student%2001');
+  const html = await response.text();
+
+  assert.equal(response.status, 200);
+  // Listing 500 belongs to "Approved Student 01"; its title has neither word.
+  assert.match(html, /Calculus textbook/);
+  assert.equal(countClass(html, 'admin-listing'), 1);
+  assert.match(html, /Showing 1 of 1 listings/);
+
+  const params = new URLSearchParams(mock.lastQuery('listings'));
+  assert.equal(params.getAll('or').length, 3);
+  assert.equal(params.get('limit'), '20');
 });
 
 test('the student list searches names and student numbers together', async () => {

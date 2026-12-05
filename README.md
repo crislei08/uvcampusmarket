@@ -90,7 +90,12 @@ falls back to sequential scans.
 `supabase/migrations/009_admin_list_indexes.sql` does the same for the paged
 admin queue and student lists: `(role, status, …)` indexes for the date, name
 and student-ID sorts, one for the Disabled filter, and trigram indexes on the
-name and student-number columns.
+name and student-number columns. The dashboard's recent listings are paged the
+same way and reuse 008's listing indexes.
+
+`supabase/combined_migrations_006_to_009.sql` is migrations 006–009 joined in
+order, for pasting into the SQL editor as a single block instead of four files.
+It changes no data and every statement is idempotent.
 
 `supabase/004_add_reach_contact.sql` adds the optional `users.reach_contact`
 column behind the "Where to reach me" field: a member fills it in from their own

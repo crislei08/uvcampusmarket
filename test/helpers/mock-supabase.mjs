@@ -54,6 +54,13 @@ function evalLogic(row, expression) {
   if (operator === 'ilike') return ilike(actual, wanted);
   if (operator === 'eq') return String(actual) === wanted;
   if (operator === 'is') return (actual === null ? 'null' : String(actual)) === wanted;
+  if (operator === 'in') {
+    const list = wanted
+      .replace(/^\(|\)$/g, '')
+      .split(',')
+      .map((item) => item.replace(/^"|"$/g, ''));
+    return list.includes(String(actual));
+  }
   throw new Error(`mock-supabase: unsupported filter ${text}`);
 }
 
@@ -83,6 +90,8 @@ function matches(row, params) {
       const wanted = value.slice(3);
       const actual = row[key] === null ? 'null' : String(row[key]);
       if (actual !== wanted) return false;
+    } else if (value.startsWith('ilike.')) {
+      if (!ilike(row[key], value.slice(6))) return false;
     }
   }
   return true;
