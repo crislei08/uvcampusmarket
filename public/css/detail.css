@@ -642,6 +642,14 @@ h1 {
   color: var(--text);
   font-size: 0.98rem;
   font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+/* Messenger / phone / email details become tappable; Copy stays next to them. */
+.contact-handle a {
+  color: var(--green);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .copy-btn {

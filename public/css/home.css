@@ -269,11 +269,15 @@ input {
   box-shadow: 0 10px 20px var(--shadow);
 }
 
+/* Whole photo, never cropped: the card keeps its height and the picture is
+   fitted inside it, centred, so a tall upload no longer loses its edges. */
 .card-image {
   position: relative;
   height: 220px;
-  background-size: cover;
+  background-color: #101214;
+  background-size: contain;
   background-position: center;
+  background-repeat: no-repeat;
 }
 
 .book-image {

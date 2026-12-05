@@ -36,6 +36,27 @@ const BACK_TARGETS = {
   profile: '/profile',
 };
 
+// Contact details are free text, so only turn values that can actually open
+// somewhere into a link. Messenger display names with spaces stay copy-only.
+function contactHref(method, details) {
+  const value = String(details ?? '').trim();
+  if (!value) return null;
+  if (/^https?:\/\//i.test(value)) return value;
+
+  if (method === 'Messenger') {
+    const handle = value.replace(/^https?:\/\/(?:www\.)?m\.me\//i, '').replace(/^@/, '');
+    return /^[A-Za-z0-9._-]{3,}$/.test(handle) ? `https://m.me/${handle}` : null;
+  }
+  if (method === 'Phone') {
+    const digits = value.replace(/[^\d+]/g, '');
+    return digits.replace(/\D/g, '').length >= 7 ? `tel:${digits}` : null;
+  }
+  if (method === 'Email') {
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value) ? `mailto:${value}` : null;
+  }
+  return null;
+}
+
 function listingBackRoute(c, user) {
   const requested = BACK_TARGETS[c.req.query('from')];
   if (requested) return requested;
@@ -267,6 +288,7 @@ browse.get('/listing/:id', async (c) => {
   const csrf = await csrfField(c);
   const sellerImage = profileImageUrl(item.seller_profile_image, item.seller_id);
   const imageCount = listingImages.length;
+  const contactLink = contactHref(item.contact_method, item.contact_details);
 
   const gallery = listingImages.length
     ? `        <div class="listing-gallery-stage">
@@ -367,7 +389,7 @@ ${!isSold ? `    <section class="contact-panel">
         <div class="contact-icon">◌</div>
         <div class="contact-text">
           <span class="contact-label">via ${e(item.contact_method)}</span>
-          <span class="contact-handle">${e(item.contact_details)}</span>
+          <span class="contact-handle">${contactLink ? `<a href="${e(contactLink)}" target="_blank" rel="noopener noreferrer">${e(item.contact_details)}</a>` : e(item.contact_details)}</span>
         </div>
         <button type="button" class="copy-btn" data-copy="${e(item.contact_details)}">Copy</button>
       </div>
