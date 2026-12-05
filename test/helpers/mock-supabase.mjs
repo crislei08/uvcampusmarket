@@ -125,6 +125,8 @@ export function createMockSupabase({ tables }) {
     tables,
     /** Every write request: { method, table, body } */
     writes: [],
+    /** Every request's table and query string, newest last. */
+    requests: [],
     /** table -> { code, message } to answer inserts with an error */
     rejectInserts: new Map(),
   };
@@ -136,6 +138,8 @@ export function createMockSupabase({ tables }) {
     const filters = params.filter(([key]) => !RESERVED.has(key));
     const raw = req.method === 'GET' || req.method === 'HEAD' ? '' : await readBody(req);
     const body = raw ? JSON.parse(raw) : null;
+
+    state.requests.push({ method: req.method, table, query: url.search });
 
     if (req.method !== 'GET' && req.method !== 'HEAD') {
       state.writes.push({ method: req.method, table, body });
@@ -185,6 +189,10 @@ export function createMockSupabase({ tables }) {
     writesTo(table) {
       return state.writes.filter((write) => write.table === table);
     },
+    /** The query string of the last request for one table, or ''. */
+    lastQuery(table) {
+      return state.requests.filter((request) => request.table === table).at(-1)?.query ?? '';
+    },
     /** Make every insert and update of `table` fail, like a missing column. */
     rejectTable(table, error = { code: 'PGRST204', message: `Could not find the table '${table}'` }) {
       state.rejectInserts.set(table, error);
@@ -192,6 +200,7 @@ export function createMockSupabase({ tables }) {
     /** Undo rejectTable and forget recorded writes. */
     reset() {
       state.writes.length = 0;
+      state.requests.length = 0;
       state.rejectInserts.clear();
     },
   };

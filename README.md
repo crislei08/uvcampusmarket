@@ -87,6 +87,10 @@ browse feed queries need (available listings by date, by category, and pg_trgm
 trigram indexes for the title/description search). The feed works without it but
 falls back to sequential scans.
 
+`supabase/migrations/009_admin_list_indexes.sql` does the same for the paged
+admin queue and student lists: `(role, status, …)` indexes for each sort, one
+for the Disabled filter, and trigram indexes on the searched user columns.
+
 `supabase/004_add_reach_contact.sql` adds the optional `users.reach_contact`
 column behind the "Where to reach me" field: a member fills it in from their own
 profile, and other members see it on that member's profile page. Run it once in
@@ -287,8 +291,9 @@ current search.
 The Queue and Students lists are paged in SQL: 20 accounts per request, with the
 search words, status filter and sort applied by the database and a
 Previous/Next pager carrying `?page=` (the last action's page is kept too).
-Search words are ANDed and each word is ORed across the view's columns, so
-"maria 2021" finds a student whose name and student number each hold one word.
+Each search word becomes its own `or(...)` filter (one per word, ANDed by
+PostgREST) across the view's columns, so "maria 2021" finds a student whose name
+and student number each hold one word.
 
 From **Students** an admin can disable or re-enable an account, create a
 password-reset link, save a recovery email, approve a rejected account, or delete

@@ -143,6 +143,18 @@ test('queue search filters in SQL and keeps every word', async () => {
   assert.match(html, /Showing 1 of 1 pending verifications/);
 });
 
+test('search sends one or() filter per word and no nested logic', async () => {
+  await getAdmin('?view=queue&q=queue%20student%2007');
+
+  // PostgREST ANDs repeated filters, so "queue", "student" and "07" are three
+  // separate or(...) params. Nothing is nested inside another logic group.
+  const params = new URLSearchParams(mock.lastQuery('users'));
+  const filters = params.getAll('or');
+  assert.equal(filters.length, 3);
+  assert.equal(filters.some((filter) => /\b(and|or)\(/.test(filter)), false);
+  assert.equal(params.has('and'), false);
+});
+
 test('a search with no matches explains the empty list', async () => {
   const response = await getAdmin('?view=queue&q=nobodyhere');
   const html = await response.text();

@@ -87,22 +87,30 @@ function listRange(page) {
 }
 
 /**
- * The list search: every word must appear in one of the columns, so the words
- * are ANDed and each word is ORed across the columns. PostgREST's grammar reads
- * `,` `(` `)` `"` as syntax and `%`/`_` as wildcards, so each word is reduced to
- * letters, digits and a little punctuation first.
+ * The list search: every word must appear in one of the columns. Each word
+ * becomes its own `or(...)` filter, which PostgREST ANDs with the other filters
+ * on the query, so "maria 2021" needs both words without any nested logic.
+ *
+ * PostgREST reads `,` `(` `)` `"` as syntax and `%`/`_` as wildcards, so each
+ * word is reduced to letters, digits and a little punctuation first.
  */
-function searchGroups(columns, query) {
+function searchFilters(columns, query) {
   const terms = normalizeSearch(query)
     .toLowerCase()
     .split(' ')
     .map((term) => term.replace(/[^\p{L}\p{N}.'-]/gu, ''))
     .filter(Boolean);
-  if (!terms.length) return null;
-  const groups = terms.map(
-    (term) => `or(${columns.map((column) => `${column}.ilike.%${term}%`).join(',')})`,
+  return terms.map((term) =>
+    columns.map((column) => `${column}.ilike.%${term}%`).join(','),
   );
-  return `and(${groups.join(',')})`;
+}
+
+/** Applies one ANDed `or(...)` filter per search word. */
+function applySearch(builder, columns, query) {
+  return searchFilters(columns, query).reduce(
+    (current, filter) => current.or(filter),
+    builder,
+  );
 }
 
 function applyOrder(query, orders) {
@@ -690,11 +698,11 @@ ${row.is_flagged
 
     // Search, the status filter, the sort and the page all run in PostgREST, so
     // a few thousand accounts no longer travel to the Worker to be narrowed.
-    const studentSearch = searchGroups(
+    studentQuery = applySearch(
+      studentQuery,
       ['full_name', 'student_no', 'program', 'email', 'status'],
       searchQuery,
     );
-    if (studentSearch) studentQuery = studentQuery.or(studentSearch);
 
     const { from, to } = listRange(page);
     const { rows: studentPage, total: studentTotal } = await rowsAndCount(
@@ -803,13 +811,12 @@ ${adminPager({ view: 'students', status: statusFilter, q: searchQuery, sort: stu
       </div>
     </section>`;
   } else {
-    const queueSearch = searchGroups(['full_name', 'student_no', 'program'], searchQuery);
     let queueQuery = db(c.env)
       .from('users')
       .select('id,full_name,student_no,program,student_id_path,created_at', { count: 'exact' })
       .eq('status', 'pending')
       .eq('role', 'student');
-    if (queueSearch) queueQuery = queueQuery.or(queueSearch);
+    queueQuery = applySearch(queueQuery, ['full_name', 'student_no', 'program'], searchQuery);
 
     const { from, to } = listRange(page);
     const { rows: pending, total: pendingTotal } = await rowsAndCount(
