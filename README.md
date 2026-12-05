@@ -174,8 +174,16 @@ from the old database will need an admin-issued reset link.
 ```bash
 npm install
 npm run build           # regenerate SQL module + bundle dist/index.js
+npm test                # route tests, no database needed
 npx wrangler dev        # http://localhost:8787, local D1 + R2
 ```
+
+`npm test` runs `test/*.test.mjs` with Node's built-in test runner. The admin
+suite imports `src/index.js` and calls its `fetch` handler with a real signed
+session cookie against a throwaway PostgREST stand-in (`test/helpers/mock-supabase.mjs`),
+so it needs no Supabase project, no network and no browser: approve, disable and
+delete are covered, including the case where the database rejects the
+`admin_actions` insert.
 
 Uploaded images still go to the local R2 emulation under `.wrangler/state`.
 Database reads and writes go to your real Supabase project, so put
