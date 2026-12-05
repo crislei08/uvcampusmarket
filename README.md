@@ -72,6 +72,12 @@ Two files in `supabase/` are the source of truth:
 Apply them in **Supabase → SQL Editor**: run `schema.sql` first, then (only if
 you want the sample data) `seed.sql`. Both are safe to re-run.
 
+`supabase/migrations/006_admin_action_delete_user.sql` widens the
+`admin_actions.action` check constraint so an account deletion can be recorded
+as `delete_user`. Run it once in the SQL editor of both the production and
+preview projects; until then the Worker still deletes the account and only logs
+a warning instead of writing the audit row.
+
 `supabase/004_add_reach_contact.sql` adds the optional `users.reach_contact`
 column behind the "Where to reach me" field: a member fills it in from their own
 profile, and other members see it on that member's profile page. Run it once in

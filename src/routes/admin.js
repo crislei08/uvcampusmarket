@@ -262,6 +262,15 @@ admin.post('/admin', async (c) => {
       db(c.env).from('users').delete().eq('id', id).eq('role', 'student').select('id'),
       'delete student account',
     );
+    if (removed.length > 0) {
+      // The account is already gone, so a missing 'delete_user' constraint (see
+      // migrations/006) must not turn a finished deletion into a 500 page.
+      try {
+        await logAction(c.env, adminId, 'delete_user', id);
+      } catch (error) {
+        console.error('Could not record the deleted account in admin_actions.', error);
+      }
+    }
     flash(
       c,
       removed.length > 0

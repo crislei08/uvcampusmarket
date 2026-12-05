@@ -130,7 +130,7 @@ create table if not exists public.admin_actions (
     constraint admin_actions_admin_id_fkey references public.users (id) on delete cascade,
   action text not null
     constraint admin_actions_action_check check (action in (
-      'approve_user', 'reject_user', 'disable_user', 'enable_user',
+      'approve_user', 'reject_user', 'disable_user', 'enable_user', 'delete_user',
       'reset_password', 'flag_listing', 'unflag_listing', 'remove_listing'
     )),
   target_user_id bigint,
