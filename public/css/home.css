@@ -24,7 +24,7 @@ input {
 .home-shell {
   width: min(100%, 620px);
   margin: 0 auto;
-  padding: 22px 18px 18px;
+  padding: 22px 18px 90px;
   min-height: 100vh;
   display: flex;
   flex-direction: column;
@@ -352,8 +352,10 @@ input {
 }
 
 .bottom-nav {
-  position: sticky;
+  position: fixed;
   bottom: 0;
+  left: 0;
+  right: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 8px;
@@ -421,7 +423,7 @@ input {
 @media (min-width: 900px) {
   .home-shell {
     width: min(100%, 1080px);
-    padding: 30px 28px 26px;
+    padding: 30px 28px 100px;
   }
 
   .topbar {
@@ -452,8 +454,12 @@ input {
   }
 
   .bottom-nav {
-    position: static;
-    margin-top: 26px;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: min(100%, 1080px);
+    margin: 0 auto;
     padding: 8px 10px;
     border: 1px solid var(--line);
     border-radius: 16px;

@@ -22,7 +22,7 @@ button {
   width: min(100%, 620px);
   margin: 0 auto;
   min-height: 100vh;
-  padding: 20px 18px 10px;
+  padding: 20px 18px 90px;
   display: flex;
   flex-direction: column;
   background: var(--bg);
@@ -118,6 +118,10 @@ button {
 }
 
 .bottom-nav {
+  position: fixed;
+  bottom: 0;
+  left: 0;
+  right: 0;
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   align-items: center;
@@ -155,11 +159,16 @@ button {
 @media (min-width: 900px) {
   .page-shell {
     width: min(100%, 900px);
-    padding: 30px 28px 20px;
+    padding: 30px 28px 100px;
   }
 
   .bottom-nav {
-    margin-top: 18px;
+    position: fixed;
+    bottom: 0;
+    left: 0;
+    right: 0;
+    width: min(100%, 900px);
+    margin: 0 auto;
     padding: 8px 10px;
     border: 1px solid var(--line);
     border-radius: 16px;
